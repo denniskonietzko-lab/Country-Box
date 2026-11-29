@@ -1,0 +1,35 @@
+COUNTRY-BOX 1.0.9 – WINDOWS-x64-TESTVERSION (inoffiziell)
+
+Praxistest: Returns HD und Tropical Freeze liefen auf einem Windows-PC.
+Das lokal erzeugte Paket enthält kein Spiel. Eine eigene extrahierte Kopie
+in Switch-Version 1.0.0 mit den Ordnern exefs und romfs wird beim Prepare
+auf diesem PC verarbeitet. Es wird nichts hochgeladen.
+
+1. Die ganze ZIP in einen beschreibbaren Ordner entpacken, z. B. C:\Spiele\CB-Test.
+   Nicht direkt aus der ZIP starten. Mehrere GB Platz für den lokalen Build
+   und einen aktuellen Vulkan-fähigen Grafiktreiber einplanen.
+2. Einmal 1-Codec-von-Cisco.cmd doppelklicken und auf „Fertig“ warten.
+   Das lädt OpenH264 per HTTPS direkt von Cisco und prüft die Datei.
+   Der Codec ist nicht im Archiv. Die restlichen Build-Werkzeuge und Python
+   liegen bei und müssen nicht separat installiert werden.
+3. country-box-launcher.exe doppelklicken. Beim gewünschten Spiel „Add your copy“
+   wählen: den Ordner wählen, der exefs und romfs enthält, nicht einen
+   der beiden Unterordner. Dann „Prepare“ und danach „Play“.
+4. Test: Erreicht das Spiel ein spielbares Level mit Bild, Ton und Controller?
+
+Prepare kann mehrere Minuten dauern. Der Launcher legt neben dem Ordner
+Country-Box den Ordner Country-Box-data an. Darin liegen die Builds,
+Spielstände und die Prepare-Protokolle (logs\prepare-dkcrhd-*.log).
+Vor dem Teilen eines Logs private Pfade prüfen. Automatische Updates sind in
+dieser Testversion aus. Windows kann die nicht signierte Testversion melden.
+Keinen Schutz global deaktivieren. Bei einer Fehlermeldung bitte die erste
+Meldung abschreiben oder einen Screenshot machen.
+
+Geprüft: Windows-EXEs unter Wine ausgeführt, portable Ablage erkannt, gebündelte
+Python-Bibliotheken geladen, lokaler Windows-Build aus eigens erzeugten
+Testdaten bis zum Aufruf der Shader-Vorbereitung. Die Praxismeldung von
+einem Windows-PC ersetzt keine vollständige Spiel-, Leistungs- oder Hardwareprüfung.
+
+Basis: https://github.com/zWalt01/Country-Box/releases/tag/v1.0.9
+Windows-Änderungen: https://github.com/zWalt01/Country-Box/pull/24
+Lizenzen liegen in Lizenzen/ bzw. bei den jeweiligen Werkzeugen.

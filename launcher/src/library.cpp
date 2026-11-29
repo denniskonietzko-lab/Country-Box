@@ -73,9 +73,16 @@ bool launcher_home_fixed() { return g_home_fixed; }
 
 std::string launcher_home(const std::string &override_dir) {
     g_home_fixed = true;
-    if (!override_dir.empty()) return override_dir;
     const char *e = getenv("CB_LAUNCHER_HOME");
-    if (e && *e) return e;
+    std::string picked = !override_dir.empty() ? override_dir : e ? e : "";
+    if (!picked.empty()) {
+#ifdef _WIN32
+        std::error_code ec;
+        fs::path abs = fs::absolute(picked, ec);
+        if (!ec) return abs.lexically_normal().string();
+#endif
+        return picked;
+    }
     g_home_fixed = false;
     // the folder the player moved the library to (relocate.h), while it is there
     std::ifstream f(library_location_file());
@@ -156,6 +163,9 @@ bool Library::save(std::string *err) const {
             return false;
         }
     }
+#ifdef _WIN32
+    fs::remove(home_ + "/library.ini", ec);
+#endif
     if (rename(tmp.c_str(), (home_ + "/library.ini").c_str())) {
         if (err) *err = "cannot replace library.ini: " + std::string(strerror(errno));
         return false;
@@ -189,11 +199,14 @@ void Library::refresh(Game &g) {
     g.build_version.clear();
     g.build_game.clear();
     g.detail.clear();
-    std::string exe = g.build_dir + "/country-box";
 #ifdef _WIN32
-    if (access(exe.c_str(), X_OK) != 0) exe += ".exe";
-#endif
+    std::string exe = g.build_dir + "/country-box.exe";
+    std::error_code exe_ec;
+    if (fs::is_regular_file(exe, exe_ec)) {
+#else
+    std::string exe = g.build_dir + "/country-box";
     if (access(exe.c_str(), X_OK) == 0) {
+#endif
         g.exe = exe;
         Json d;
         if (settings_dump(g, d, nullptr)) g.build_version = d["version"].s(), g.build_game = d["game"].s();

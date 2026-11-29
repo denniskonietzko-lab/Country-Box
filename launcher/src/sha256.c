@@ -1,9 +1,11 @@
 // Country-Box launcher: SHA-256 (sha256.h). The portable part follows FIPS 180-4 directly.
 #include "sha256.h"
 
-#include <dlfcn.h>
 #include <fcntl.h>
+#ifndef _WIN32
+#include <dlfcn.h>
 #include <pthread.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,6 +54,7 @@ static struct {
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
 
 static void evp_load(void) {
+#ifndef _WIN32
     if (getenv("CB_LAUNCHER_PORTABLE_SHA")) return;
     const char *names[] = {"libcrypto.so.3", "libcrypto.so"};
     void *h = NULL;
@@ -64,6 +67,7 @@ static void evp_load(void) {
     g_evp.final = (EvpFinalFn)dlsym(h, "EVP_DigestFinal_ex");
     g_evp.ctx_free = (EvpFreeFn)dlsym(h, "EVP_MD_CTX_free");
     g_evp.ok = g_evp.ctx_new && g_evp.sha256 && g_evp.init && g_evp.update && g_evp.final && g_evp.ctx_free;
+#endif
 }
 
 const char *sha256_backend(void) {

@@ -37,19 +37,22 @@
 #define getpid _getpid
 #endif
 
-#ifndef O_CLOEXEC
-#ifdef O_NOINHERIT
-#define O_CLOEXEC O_NOINHERIT
+#ifndef O_BINARY
+#ifdef _O_BINARY
+#define O_BINARY _O_BINARY
 #else
-#define O_CLOEXEC 0
+#define O_BINARY 0x8000
 #endif
 #endif
 
-#ifndef ftruncate
-static inline int ftruncate(int fd, off_t length) {
-    return _chsize(fd, (long)length);
-}
+#ifndef O_CLOEXEC
+#ifdef O_NOINHERIT
+#define O_CLOEXEC (O_NOINHERIT | O_BINARY)
+#else
+#define O_CLOEXEC O_BINARY
 #endif
+#endif
+
 
 #ifndef POSIX_FADV_SEQUENTIAL
 #define POSIX_FADV_SEQUENTIAL 0

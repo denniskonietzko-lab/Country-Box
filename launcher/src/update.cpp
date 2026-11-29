@@ -301,6 +301,12 @@ static std::string sha_from_sums(const std::string &sums, const std::string &nam
 UpdateInfo update_check(const std::string &home, std::string *err_out) {
     UpdateInfo i;
     i.current = launcher_version();
+#ifdef _WIN32
+    (void)home;
+    i.err = "Automatic updates are disabled in this Windows test build.";
+    if (err_out) *err_out = i.err;
+    return i;
+#endif
     std::string body, err;
     HttpErr h = http_get_string(update_api_url(home), body);
     if (!h.ok) {

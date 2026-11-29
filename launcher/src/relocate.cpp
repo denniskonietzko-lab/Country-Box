@@ -42,8 +42,19 @@ std::string legacy_launcher_home() {
 std::string portable_data_dir() {
     // AppRun: the .AppImage file ($APPIMAGE), or the extracted folder (tarball, --appimage-extract) it runs from
     const char *e = getenv("CB_PORTABLE_EXE");
-    if (!e || !*e) return "";
-    std::string anchor = e;
+    std::string anchor = e ? e : "";
+#ifdef _WIN32
+    if (anchor.empty()) {
+        wchar_t exe[32768];
+        DWORD n = GetModuleFileNameW(nullptr, exe, sizeof exe / sizeof *exe);
+        if (n && n < sizeof exe / sizeof *exe) {
+            fs::path p = fs::path(exe).parent_path();
+            std::error_code ec;
+            if (fs::is_regular_file(p / "portable.flag", ec)) anchor = p.string();
+        }
+    }
+#endif
+    if (anchor.empty()) return "";
     while (anchor.size() > 1 && anchor.back() == '/') anchor.pop_back();
     fs::path parent = fs::path(anchor).parent_path();
     if (parent.empty()) parent = ".";
@@ -70,9 +81,17 @@ static void decide_base() {
     fs::path dir = p, parent = dir.parent_path();
     std::string why;
     if (fs::is_directory(dir, ec)) {
+#ifdef _WIN32
+        if (_waccess(dir.c_str(), W_OK) != 0) why = "it can't be written";
+#else
         if (access(dir.c_str(), W_OK) != 0) why = "it can't be written";
+#endif
     } else if (!fs::is_directory(parent, ec)) why = "its folder is not there";
+#ifdef _WIN32
+    else if (_waccess(parent.c_str(), W_OK) != 0) why = "that folder can't be written";
+#else
     else if (access(parent.c_str(), W_OK) != 0) why = "that folder can't be written";
+#endif
     else runs_programs(parent, why);
     if (why.empty()) {
         g_base = p;
@@ -532,9 +551,14 @@ Migration plan_migration() {
     std::getline(f, moved);
     while (!moved.empty() && strchr(" \t\r\n", moved.back())) moved.pop_back();
     if (!moved.empty() && fs::is_directory(moved, ec)) m.library = moved;
-    struct stat a {}, b {};
     fs::path anc = existing_ancestor(to);
+#ifdef _WIN32
+    struct _stat64 a {}, b {};
+    m.same_drive = _wstat64(from.c_str(), &a) == 0 && _wstat64(anc.c_str(), &b) == 0 && a.st_dev == b.st_dev;
+#else
+    struct stat a {}, b {};
     m.same_drive = stat(from.c_str(), &a) == 0 && stat(anc.c_str(), &b) == 0 && a.st_dev == b.st_dev;
+#endif
     m.busy = something_runs_from(from);
     m.needed = true;
     return m;

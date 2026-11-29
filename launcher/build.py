@@ -33,15 +33,24 @@ def main():
     ap.add_argument('--toolchain', type=Path, default=None)
     ap.add_argument('--deps', type=Path, default=None)
     ap.add_argument('--ninja', type=Path, default=None)
+    ap.add_argument('--cross-windows', action='store_true',
+                    help='build Windows x64 on Linux with llvm-mingw')
     a = ap.parse_args()
 
-    is_win = sys.platform == 'win32' or os.name == 'nt'
+    host_win = sys.platform == 'win32' or os.name == 'nt'
+    if a.cross_windows and (host_win or not (a.toolchain and a.deps)):
+        ap.error('--cross-windows needs a non-Windows host, --toolchain and --deps')
+    is_win = host_win or a.cross_windows
 
     clang = 'clang'
     clangxx = 'clang++'
     ninja = 'ninja'
 
-    if a.toolchain:
+    if a.cross_windows:
+        tc = a.toolchain.resolve() / 'bin'
+        clang = str(tc / 'x86_64-w64-mingw32-clang')
+        clangxx = str(tc / 'x86_64-w64-mingw32-clang++')
+    elif a.toolchain:
         tc = a.toolchain.resolve()
         clang = str(tc / 'bin' / ('clang.exe' if is_win else 'clang'))
         clangxx = str(tc / 'bin' / ('clang++.exe' if is_win else 'clang++'))
@@ -120,7 +129,7 @@ def main():
         nf.write_text(text)
 
     cmd = [ninja, '-C', str(out), '-j', str(a.jobs)]
-    if not is_win and shutil.which('nice'):
+    if not host_win and shutil.which('nice'):
         cmd = ['nice', '-n', '19'] + cmd
     r = subprocess.run(cmd)
     if r.returncode:

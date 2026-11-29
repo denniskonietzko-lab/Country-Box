@@ -2,6 +2,20 @@
 
 # Country-Box
 
+**Unofficial Windows x64 test port of Country-Box 1.0.9**
+
+[Windows build guide and test status](WINDOWS-BUILD.md) · [Original project](https://github.com/zWalt01/Country-Box)
+
+</div>
+
+Both *Donkey Kong Country Returns HD* and *Donkey Kong Country: Tropical Freeze* ran on one Windows PC in a user test. This is not an official Windows release or a claim of full compatibility. **This branch provides source and build instructions, not a prebuilt Windows ZIP or any game files.**
+
+---
+
+## Original upstream README (Linux and Steam Deck)
+
+<div align="center">
+
 **Native Linux and Steam Deck ports of *Donkey Kong Country Returns HD* and *Donkey Kong Country: Tropical Freeze*,
 built on your machine from your own copy.**
 
@@ -15,6 +29,7 @@ built on your machine from your own copy.**
 screenshots or video of the games themselves.*
 
 </div>
+
 
 I wanted to play these two games natively on my Steam Deck — simple to set up, and smooth once running — and I
 couldn't find a recompilation of either. So I made one. The game's code is converted to C and compiled into a native

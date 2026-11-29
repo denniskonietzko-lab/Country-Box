@@ -34,3 +34,17 @@ __pycache__/
 *.log
 performance.txt
 threads.txt
+
+# Local Windows work and outputs
+*.exe
+*.dll
+*.zip
+*.sha256
+*.pdb
+*.npdm
+Country-Box-data/
+release-stage/
+verified-extract/
+library.ini
+mp4.ini
+.env
