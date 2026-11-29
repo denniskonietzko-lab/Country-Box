@@ -1,6 +1,10 @@
 # Country-Box 1.0.9 – Windows x64 test port
 
-Unofficial source branch. Base: [Country-Box v1.0.9](https://github.com/zWalt01/Country-Box/releases/tag/v1.0.9) (`2cd8ad85f59852dda6c543881f1f6dd6c0bada9c`) with Windows work by [testsenvergonha-sys in PR #24](https://github.com/zWalt01/Country-Box/pull/24) (`5c4126ed3619f92eee97545c5ed3d72af0abfc37`) and separate build, portability and packaging fixes. The original PR's release workflow and its ZIP script are intentionally omitted. No CI or binary release is configured. Existing source and dependency licenses apply.
+Unofficial source branch. Base: [Country-Box v1.0.9](https://github.com/zWalt01/Country-Box/releases/tag/v1.0.9) (`2cd8ad85f59852dda6c543881f1f6dd6c0bada9c`) with Windows work by [testsenvergonha-sys in PR #24](https://github.com/zWalt01/Country-Box/pull/24) (`5c4126ed3619f92eee97545c5ed3d72af0abfc37`) and separate build, portability and packaging fixes. The original PR's release workflow and its ZIP script are intentionally omitted. Existing source and dependency licenses apply.
+
+## Public ZIP
+
+See [the Windows preview](https://github.com/denniskonietzko-lab/Country-Box/releases/tag/v1.0.9-windows-preview.1). It ships the launcher, Prepare source payload and shader translator with notices, but does not mirror the compiler, SDL, Python, Python wheels, VC runtime, or Cisco codec. `windows-port/windows-dependencies.json` pins the direct-download prerequisites. The instructions below describe the separate, full local test build, not the public download.
 
 ## Status
 

@@ -4,11 +4,11 @@
 
 **Unofficial Windows x64 test port of Country-Box 1.0.9**
 
-[Windows build guide and test status](WINDOWS-BUILD.md) · [Original project](https://github.com/zWalt01/Country-Box)
+[Windows ZIP / preview release](https://github.com/denniskonietzko-lab/Country-Box/releases/tag/v1.0.9-windows-preview.1) · [Windows build guide and test status](WINDOWS-BUILD.md) · [Original project](https://github.com/zWalt01/Country-Box)
 
 </div>
 
-Both *Donkey Kong Country Returns HD* and *Donkey Kong Country: Tropical Freeze* ran on one Windows PC in a user test. This is not an official Windows release or a claim of full compatibility. **This branch provides source and build instructions, not a prebuilt Windows ZIP or any game files.**
+Both *Donkey Kong Country Returns HD* and *Donkey Kong Country: Tropical Freeze* ran on one Windows PC with the earlier test package. This is not an official Windows release or a claim of full compatibility. The Windows preview includes the launcher, not the games. Extract the release ZIP and run `1-Setup-Windows.cmd` once; it downloads the pinned tools directly from their publishers.
 
 ---
 

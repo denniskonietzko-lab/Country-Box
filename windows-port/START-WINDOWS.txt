@@ -1,0 +1,22 @@
+COUNTRY-BOX 1.0.9 — UNOFFICIAL WINDOWS x64 PREVIEW
+
+1. Extract the whole ZIP to a new writable folder on Windows 10/11 x64.
+2. Double-click 1-Setup-Windows.cmd. Internet is required once. Setup fetches
+   roughly 255 MB directly from the component publishers and checks SHA-256
+   before extracting. It does not require admin privileges or system-wide
+   installs. Keep this window open until it reports success.
+3. Optional: run 2-Codec-von-Cisco.cmd to fetch OpenH264 directly from Cisco.
+   OpenH264 Video Codec provided by Cisco Systems, Inc.
+4. Open country-box-launcher.exe. Choose a game, select Add your copy, then
+   select the folder containing exefs and romfs from your own extracted
+   Switch 1.0.0 copy. Use Prepare, then Play. No games are included or uploaded.
+
+Your prepared builds and saves are kept locally in Country-Box-data next to
+this Country-Box folder. Leave an older install and its data intact when
+trying this preview. The ZIP is not signed and is not an official release.
+Returns HD and Tropical Freeze ran on one Windows PC with the earlier test
+package; that does not guarantee every machine, controller or save workflow.
+
+Source, build guide and support status:
+https://github.com/denniskonietzko-lab/Country-Box
+See Notices/ for licenses of code included in this ZIP.

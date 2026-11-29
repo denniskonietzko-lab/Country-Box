@@ -104,10 +104,11 @@ def main():
     clang_q = str(clang).replace('\\', '/')
     clangxx_q = str(clangxx).replace('\\', '/')
 
+    common = COMMON + (['-g0'] if is_win else [])
     lines = [
         '# Written by launcher/build.py; do not edit.',
-        f'cflags = {" ".join(["-std=gnu17"] + COMMON + WARN + inc_fwd + defs)}',
-        f'cxxflags = {" ".join(["-std=c++20"] + COMMON + WARN + inc_fwd + defs)}',
+        f'cflags = {" ".join(["-std=gnu17"] + common + WARN + inc_fwd + defs)}',
+        f'cxxflags = {" ".join(["-std=c++20"] + common + WARN + inc_fwd + defs)}',
         f'libs = {" ".join(libs_fwd)}',
         'rule cc', f'  command = {clang_q} $cflags -MD -MF $out.d -c $in -o $out', '  deps = gcc', '  depfile = $out.d',
         '  description = CC $in',
