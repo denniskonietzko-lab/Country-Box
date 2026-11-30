@@ -44,12 +44,12 @@ Linux program on your own computer.
 
 **Your own copy of the game** — Nintendo Switch, no update applied, extracted into a folder with `exefs/` and `romfs/`:
 
-| Game | Version | Region tested upstream | Title ID |
+| Game | Version | Region | Title ID |
 |---|---|---|---|
-| Donkey Kong Country Returns HD | 1.0.0 | US | `01009D901BC56000` |
-| Donkey Kong Country: Tropical Freeze | 1.0.0 | US | `0100C1F0051B6000` |
+| Donkey Kong Country Returns HD | 1.0.0 | US (tested upstream), EU (check your copy) | `01009D901BC56000` |
+| Donkey Kong Country: Tropical Freeze | 1.0.0 | US (tested upstream), EU (check your copy) | `0100C1F0051B6000` |
 
-For other editions, use **Add your copy** to check whether your files match. Compatibility has not been verified for every regional edition.
+For EU and other editions, use **Add your copy** to check whether your files match. Compatibility has not been verified for every regional edition.
 
 **A computer to build it on:**
 
