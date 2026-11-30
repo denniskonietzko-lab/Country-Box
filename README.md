@@ -10,6 +10,8 @@
 
 Both *Donkey Kong Country Returns HD* and *Donkey Kong Country: Tropical Freeze* ran on one Windows PC with the earlier test package. This is not an official Windows release or a claim of full compatibility. The Windows preview includes the launcher, not the games. Extract the release ZIP and run `1-Setup-Windows.cmd` once; it downloads the pinned tools directly from their publishers.
 
+**Language and region:** Both games ran in the Windows test using copies that include German. Nintendo also lists German on its US store pages for [Returns HD](https://www.nintendo.com/us/store/products/donkey-kong-country-returns-hd-switch/) and [Tropical Freeze](https://www.nintendo.com/us/store/products/donkey-kong-country-tropical-freeze-switch/), so German language support alone does not identify a copy as European. The launcher checks your own extracted Switch 1.0.0 copy against its supported file hashes; the original test region below is not a US-only requirement.
+
 ---
 
 ## Original upstream README (Linux and Steam Deck)
@@ -42,12 +44,12 @@ Linux program on your own computer.
 
 **Your own copy of the game** — Nintendo Switch, no update applied, extracted into a folder with `exefs/` and `romfs/`:
 
-| Game | Version | Region tested | Title ID |
+| Game | Version | Region tested upstream | Title ID |
 |---|---|---|---|
 | Donkey Kong Country Returns HD | 1.0.0 | US | `01009D901BC56000` |
 | Donkey Kong Country: Tropical Freeze | 1.0.0 | US | `0100C1F0051B6000` |
 
-Other regions usually ship the same files on Switch; the launcher checks your copy and tells you if it matches.
+For other editions, use **Add your copy** to check whether your files match. Compatibility has not been verified for every regional edition.
 
 **A computer to build it on:**
 
