@@ -30,6 +30,7 @@
 #include "gfx.h"
 #include "host.h"
 #include "perfmon.h"
+#include "platform/platform.h"
 
 #define PROF_SLOTS (1u << 16)   // Rip hash table, open addressing; a full table drops new Rips
 #define PROF_TOP 4000           // more than the 200 asked for: the report sums per function
@@ -349,6 +350,7 @@ uint64_t perf_gpu_busy_total(void) { return (uint64_t)__atomic_load_n(&gpu_busy_
 
 void prof_start(void) {
     flight_init();
+    freeze_watch_start();
     atexit(perf_summary_flush);   // boot.c's _exit path goes through prof_write instead
     perf_base = (rt_trace & RT_TRACE_PERF) || flight_on;
     perf_on = perf_base || overlay == 2;
@@ -662,6 +664,91 @@ void perf_present(uint64_t frame) {
     sum = max = n = ab_b = 0;
     memset(wait_ns, 0, sizeof wait_ns);
     win_start = now;
+}
+
+// ---- Country-Box: the Windows part of the freeze watchdog (freeze_watch.c has the thread, the knobs and the GPU report). Windows
+// has no /proc, so for every other thread of the process the thread list gives its id, its name (the one platform/win32.c gave it
+// with SetThreadDescription) and its priority, and the CPU time it used while the watchdog waited WD_SPAN_MS: a thread that is
+// spinning or computing can be told from one that waits. Nothing is suspended or changed (the sampler above suspends threads; a
+// watchdog must not). The kernel's CPU times are counted in clock ticks (about 16 ms), so the figures are good to that much.
+// CB_WATCHDOG=2 (call chains) is not implemented here.
+#define WD_MAXT 256
+#define WD_SPAN_MS 200
+
+typedef HRESULT(WINAPI *WdGetDescription)(HANDLE, PWSTR *);
+static WdGetDescription wd_get_description;   // GetThreadDescription: Windows 10 1607 and later, looked up so that an older one still starts
+
+typedef struct {
+    DWORD tid;
+    HANDLE h;
+    char name[48];
+    uint64_t cpu0, cpu1;   // kernel + user time, 100 ns units
+    int prio;
+} WdThread;
+
+void freeze_watch_thread_init(int bt) {
+    (void)bt;
+    HMODULE k = GetModuleHandleW(L"kernel32.dll");
+    wd_get_description = k ? (WdGetDescription)(void *)GetProcAddress(k, "GetThreadDescription") : NULL;
+}
+
+static uint64_t wd_cpu(HANDLE h) {   // ~0: not readable
+    FILETIME c, e, k, u;
+    if (!GetThreadTimes(h, &c, &e, &k, &u)) return ~0ull;
+    return (((uint64_t)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((uint64_t)u.dwHighDateTime << 32) | u.dwLowDateTime);
+}
+
+void freeze_watch_threads(int bt) {
+    (void)bt;
+    static WdThread th[WD_MAXT];   // only the watchdog thread comes here
+    DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE) {
+        rt_log("wd: no thread list (CreateToolhelp32Snapshot failed, error %lu)", (unsigned long)GetLastError());
+        return;
+    }
+    THREADENTRY32 te;
+    te.dwSize = sizeof te;
+    int n = 0, denied = 0;
+    BOOL ok = Thread32First(snap, &te);
+    for (; ok && n < WD_MAXT; ok = Thread32Next(snap, &te)) {
+        if (te.th32OwnerProcessID != pid || te.th32ThreadID == self) continue;
+        WdThread *t = &th[n];
+        memset(t, 0, sizeof *t);
+        t->tid = te.th32ThreadID;
+        t->h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, t->tid);
+        if (!t->h) {
+            denied++;
+            continue;
+        }
+        t->prio = GetThreadPriority(t->h);
+        PWSTR d = NULL;
+        if (wd_get_description && SUCCEEDED(wd_get_description(t->h, &d)) && d) {
+            WideCharToMultiByte(CP_UTF8, 0, d, -1, t->name, (int)sizeof t->name - 1, NULL, NULL);   // the struct is zeroed: a cut name still ends
+            LocalFree(d);
+        }
+        t->cpu0 = wd_cpu(t->h);
+        n++;
+    }
+    CloseHandle(snap);
+    if (ok) rt_log("wd: the first %d threads are listed, there may be more", WD_MAXT);
+    plat_sleep_lax_ns((uint64_t)WD_SPAN_MS * 1000000ull);
+    for (int i = 0; i < n; i++) th[i].cpu1 = wd_cpu(th[i].h);
+    for (int i = 0; i < n; i++) {
+        WdThread *t = &th[i];
+        char prio[16] = "?";
+        if (t->prio != THREAD_PRIORITY_ERROR_RETURN) snprintf(prio, sizeof prio, "%d", t->prio);
+        if (t->cpu0 == ~0ull || t->cpu1 == ~0ull) {
+            rt_log("wd: tid %lu %-15s CPU time not readable, priority %s", (unsigned long)t->tid, t->name[0] ? t->name : "?", prio);
+        } else {
+            unsigned long long total = t->cpu1 / 10000ull, used = (t->cpu1 > t->cpu0 ? t->cpu1 - t->cpu0 : 0) / 10000ull;
+            const char *what = used >= WD_SPAN_MS * 3 / 4 ? "busy" : used < 30 ? "waiting" : "partly busy";
+            rt_log("wd: tid %lu %-15s %s: used %llu ms of the last %d ms (%llu ms in all) priority %s", (unsigned long)t->tid,
+                   t->name[0] ? t->name : "?", what, used, WD_SPAN_MS, total, prio);
+        }
+        CloseHandle(t->h);
+    }
+    if (denied) rt_log("wd: %d thread(s) could not be opened and are not listed", denied);
 }
 
 void prof_toggle(void) {

@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.0.10 — 2026-12-04
+
+Both games prepare once more after updating (the shader translator and the lifter changed), so the first start takes
+a few minutes longer.
+
+- **A cause of random softlocks on NVIDIA fixed** — on NVIDIA under Linux the game could freeze at any point (the driver logged
+  `Xid 32`): the thread that records the GPU's commands now makes sure everything it wrote is visible before the
+  work is submitted. Contributed by [@llethas](https://github.com/llethas)
+  ([#35](https://github.com/zWalt01/Country-Box/pull/35), [#33](https://github.com/zWalt01/Country-Box/issues/33)).
+- **Tropical Freeze 1.0.2 is supported** — the launcher accepts a copy of the base game (1.0.0) or the base game with
+  its 1.0.2 update, and prepares the one you have. Contributed by [@llethas](https://github.com/llethas)
+  ([#43](https://github.com/zWalt01/Country-Box/pull/43), part of [#22](https://github.com/zWalt01/Country-Box/issues/22)).
+- **Tropical Freeze at a native 120 Hz (experimental, off by default, 1.0.0 only)** — the game runs its own
+  simulation and drawing at 120 Hz. Turn it on with `CB_DKCTF_120=1 %command%` and a 120 Hz display; moving
+  platforms and some collisions are not fully tested yet. Contributed by [@cat99sky](https://github.com/cat99sky)
+  ([#34](https://github.com/zWalt01/Country-Box/pull/34)); timing sites from theboy181's patch.
+- **Freeze reports** — when the game stops presenting frames for 10 seconds while the GPU still has work, the log
+  says where the GPU stopped, which helps the next softlock report. It also lists the `MP4_`/`CB_` settings the game
+  started with (paths left out). `CB_WATCHDOG=0` turns it off. Contributed by
+  [@llethas](https://github.com/llethas) ([#40](https://github.com/zWalt01/Country-Box/pull/40)).
+- **Launcher settings don't blink anymore** when you change a value, a click on the left or right half of an option
+  steps it that way, and the in-game settings boxes are the same size on every row. Contributed by
+  [@llethas](https://github.com/llethas) ([#37](https://github.com/zWalt01/Country-Box/pull/37),
+  [#38](https://github.com/zWalt01/Country-Box/pull/38), [#41](https://github.com/zWalt01/Country-Box/pull/41)).
+- **Windows: builds from source (experimental)** — the runtime, launcher and build scripts compile for Windows x86-64.
+  There is no official Windows download yet. Contributed by
+  [@testsenvergonha-sys](https://github.com/testsenvergonha-sys) ([#39](https://github.com/zWalt01/Country-Box/pull/39)).
+- **Tropical Freeze renders again on NVIDIA under Wayland** — with NVIDIA's driver on a Wayland desktop, the driver
+  refused a large block of game memory, so the title screen and the levels rendered broken
+  ([#26](https://github.com/zWalt01/Country-Box/issues/26)). Country-Box now opens its window through XWayland there,
+  which renders correctly. `SDL_VIDEO_DRIVER=wayland %command%` (or `MP4_NVIDIA_WAYLAND=1`) keeps native Wayland.
+  Thanks to [@Xentor0206](https://github.com/Xentor0206) for the logs and for finding that X11 works.
+- **More of Tropical Freeze's particles show up, without a hitch the first time** — 7 of the 48 particle programs
+  still drew nothing in 1.0.9, and the pipelines with a geometry stage are now prepared ahead like the others.
+  Contributed by [@llethas](https://github.com/llethas) ([#29](https://github.com/zWalt01/Country-Box/pull/29)).
+- **RecompLauncher keeps everything with the game** — when RecompLauncher starts Country-Box, builds, saves, settings
+  and logs now live in the folder RecompLauncher gives the game, so its settings page, backups, cloud saves,
+  Uninstall and Move see them. The first start copies your current data in; nothing is moved or deleted.
+  RecompLauncher installs the updates there, so Country-Box doesn't update itself. Contributed by
+  [@Xarishark](https://github.com/Xarishark) ([#30](https://github.com/zWalt01/Country-Box/pull/30)).
+- **Launcher settings: the arrows pulse when a value changes and turn grey at the end of the range** — contributed by
+  [@llethas](https://github.com/llethas) ([#31](https://github.com/zWalt01/Country-Box/pull/31)).
+
 ## 1.0.9 — 2026-11-25
 
 Heads up: you may see a bit more movement in Country-Box from now on. My final exams are over (and they went

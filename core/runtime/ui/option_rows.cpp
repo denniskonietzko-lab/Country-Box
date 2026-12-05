@@ -180,7 +180,10 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
         if (to_key) g_focus_key[0] = 0;
     }
     bool hov = ImGui::IsItemHovered(), foc = ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible;
-    int step = clicked && !off ? 2 : 0;
+    // A click on a stepper is decided from which half of its option box it landed in. A and Enter still cycle
+    // forward, and a toggle or a button still uses the whole row.
+    bool by_mouse = clicked && ImGui::IsMouseReleased(0);
+    int step = clicked && !off && (!by_mouse || !v.arrows) ? 2 : 0;
     g_held = false;
     if (foc && !off) {
         // the left stick arrives as the D-pad (menu.cpp pad_events)
@@ -208,9 +211,23 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
     float ty = p.y + fs * 0.25f, ny = p.y + fs * 1.3f;   // the label line and the note line under it
     float right = p.x + w - pad;                         // the value's right edge
     float value_left = right;
-    if (v.arrows && v.value[0]) {   // < value >, drawn (the font has no arrow glyphs); a click on one steps
-        float aw = fs * 0.42f, gap = fs * 0.55f, cy = ty + fs * 0.52f;
-        float rx = right - aw, lx = rx - gap - ImGui::CalcTextSize(v.value).x - gap - aw;
+    bool boxed = false;
+    if (v.arrows && v.value[0]) {   // one option box, the same width on every row
+        // The arrows used to close in on the current text, so a short value and a long one were different sizes.
+        boxed = true;
+        float box_w = fminf(fs * 13.5f, w * 0.52f);
+        ImVec2 b0(right - box_w, p.y + 4 * g_scale), b1(right, p.y + h - 4 * g_scale);
+        dl->AddRectFilled(b0, b1, IM_COL32(0, 0, 0, 110), 8 * g_scale);
+        // The value and the arrows share the box's centre. A caption ("default", or a note) is a second line under
+        // the value, and that line is only reserved when there is one: an empty caption used to pin the value and
+        // the arrows to the top of the box.
+        float mid = (b0.x + b1.x) * 0.5f, box_cy = (b0.y + b1.y) * 0.5f;
+        bool has_cap = v.note || v.is_default;
+        float block = has_cap ? fs + 2.f * g_scale + small : fs;
+        float value_y = box_cy - block * 0.5f;
+        if (value_y < b0.y) value_y = b0.y;
+        float aw = fs * 0.42f, edge = fs * 0.45f, cy = box_cy;
+        float lx = b0.x + edge, rx = b1.x - edge - aw;
         auto side_col = [&](bool open) {
             if (off || !open) return kGrey;
             return hov || foc ? kGold : IM_COL32(170, 170, 160, 255);
@@ -219,33 +236,52 @@ static int row(const char *key, UiTextId label, UiTextId desc, const RowView &v)
                   off ? 0.f : arrow_amount(key, -1), side_col(v.open_left));
         arrow_tri(dl, ImVec2(rx + aw, cy), ImVec2(rx, cy - aw * 0.75f), ImVec2(rx, cy + aw * 0.75f),
                   off ? 0.f : arrow_amount(key, 1), side_col(v.open_right));
-        if (clicked && !off) {
-            float mx = ImGui::GetIO().MousePos.x;
-            if (mx >= lx - gap && mx <= lx + aw + gap) step = -1;
-            else if (mx >= rx - gap && mx <= rx + aw + gap) step = 1;
+        float text_l = lx + aw + fs * 0.45f, text_r = rx - fs * 0.45f;
+        auto center_in = [&](const char *t, float y, float size, ImU32 col) {
+            float room = text_r - text_l, draw = size;
+            float tw = font->CalcTextSizeA(draw, FLT_MAX, 0.0f, t).x;
+            if (room > 8.f && tw > room) {
+                draw = size * room / tw;
+                tw = font->CalcTextSizeA(draw, FLT_MAX, 0.0f, t).x;
+                if (tw > room && tw > 1.f) draw *= room / tw, tw = font->CalcTextSizeA(draw, FLT_MAX, 0.0f, t).x;
+            }
+            ImVec4 c(b0.x, b0.y, b1.x, b1.y);
+            dl->AddText(font, draw, ImVec2(mid - tw * 0.5f, y), col, t, NULL, 0, &c);
+        };
+        ImU32 tc = off ? kGrey : v.is_default ? IM_COL32(205, 205, 195, 255) : IM_COL32(255, 255, 255, 255);
+        center_in(v.value, value_y, fs, tc);
+        if (v.note || v.is_default) {
+            const char *t = v.note ? v.note : menu_text(UI_MENU_DEFAULT_MARK);
+            center_in(t, value_y + fs + 2.f * g_scale, small, v.note ? IM_COL32(220, 170, 100, 255) : kDim);
         }
-        right = rx - gap;
-        value_left = lx;
+        if (by_mouse && !off) {
+            ImVec2 mpos = ImGui::GetIO().MousePos;
+            if (mpos.x >= b0.x && mpos.x <= b1.x && mpos.y >= b0.y && mpos.y <= b1.y)
+                step = mpos.x < mid ? -1 : 1;
+        }
+        value_left = b0.x;
     }
-    if (v.value[0]) {
+    if (v.value[0] && !boxed) {
         float vx = right - ImGui::CalcTextSize(v.value).x;
         dl->AddText(ImVec2(vx, ty), off ? kGrey : v.is_default ? IM_COL32(205, 205, 195, 255) : IM_COL32(255, 255, 255, 255),
                     v.value);
-        if (!v.arrows) value_left = vx;
+        value_left = vx;
     }
-    if (v.note || v.is_default) {   // under the value, right-aligned with it
+    if (!boxed && (v.note || v.is_default)) {   // under the value, right-aligned with it
         const char *t = v.note ? v.note : menu_text(UI_MENU_DEFAULT_MARK);
         float tw = font->CalcTextSizeA(small, FLT_MAX, 0, t).x;
         dl->AddText(font, small, ImVec2(right - tw, ny), v.note ? IM_COL32(220, 170, 100, 255) : kDim, t);
     }
-    // the label and its note, clipped before the value
-    ImVec4 clip(p.x, p.y, value_left - fs * 0.6f, p.y + h);
-    dl->AddText(font, fs, ImVec2(p.x + pad, ty), off ? kGrey : IM_COL32(240, 236, 224, 255), menu_text(label), NULL, 0,
-                &clip);
+    // the label and its note, clipped before the value. A label with nothing under it sits in the middle of the
+    // row; one with a note ("after restart") keeps the top line so the pair stays put.
     const char *note = disabled        ? disabled
                      : off             ? menu_text(UI_MENU_SET_BY_ENV)
                      : m && !m->live ? menu_text(UI_MENU_AFTER_RESTART)
                                      : NULL;
+    float label_y = note ? ty : p.y + (h - fs) * 0.5f;
+    ImVec4 clip(p.x, p.y, value_left - fs * 0.6f, p.y + h);
+    dl->AddText(font, fs, ImVec2(p.x + pad, label_y), off ? kGrey : IM_COL32(240, 236, 224, 255), menu_text(label), NULL, 0,
+                &clip);
     if (note) dl->AddText(font, small, ImVec2(p.x + pad, ny), off ? IM_COL32(200, 150, 90, 255) : kDim, note);
     ImGui::PopID();
     return off ? 0 : step;

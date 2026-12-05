@@ -128,6 +128,9 @@ static VkDeviceSize g_cap_size;
 static int g_cap_w, g_cap_h, g_cap_valid;
 static int g_flip_on;            // vk_present_blit submitted the blit of swapchain image g_flip_idx; vk_present_flip presents it
 static uint32_t g_flip_idx;
+static VkResult g_acq_r;                    // Country-Box: the freeze watchdog reads these (gfx_window_stall_report)
+static uint32_t g_acq_idx;
+static uint64_t g_acq_ns, g_acq_n, g_sub_ns, g_sub_n;
 
 // ---- MP4_FLIGHT thumbnails (flight.c; g_pl): each present also blits the swapchain image down into slot frame % g_th_n
 // of a host-visible ring. A slot's tag names the frame it holds complete; recording a new frame clears the tag first,
@@ -590,8 +593,33 @@ static void window_event(const SDL_Event *e) {
 static PlatMutex g_video_lock = PLAT_MUTEX_INIT;
 static PlatCond g_video_cv = PLAT_COND_INIT;
 
+// Country-Box (public issue #26): with NVIDIA's proprietary driver and a native Wayland window, the driver refused the
+// host memory import of Tropical Freeze's ~300 MB pool (vkAllocateMemory VK_ERROR_OUT_OF_DEVICE_MEMORY, twice), so the
+// draws that read it were skipped and the title and 1-1 rendered broken; the same machine, driver and build with
+// SDL_VIDEODRIVER=x11 imported it and rendered fine (two logs from the reporter, RTX 3060, 620.73.04, KDE Plasma).
+// Until a pool that can't be imported gets a copy of its own, a desktop Wayland session with the NVIDIA driver loaded
+// opens the window through XWayland (X11 first, Wayland if that fails). The player's SDL_VIDEO_DRIVER /
+// SDL_VIDEODRIVER always wins, and MP4_NVIDIA_WAYLAND=1 keeps Wayland. Gamescope is left as it is. Window thread,
+// before SDL's video init.
+static void video_driver_choose(void) {
+#ifdef __linux__
+    const char *sv = getenv("SDL_VIDEO_DRIVER"), *sv2 = getenv("SDL_VIDEODRIVER");
+    if ((sv && *sv) || (sv2 && *sv2)) return;
+    const char *keep = cfg_get("MP4_NVIDIA_WAYLAND");
+    if (keep && *keep && strcmp(keep, "0")) return;
+    const char *wl = getenv("WAYLAND_DISPLAY"), *x = getenv("DISPLAY");
+    if (!wl || !*wl || !x || !*x || under_gamescope()) return;   // not a Wayland desktop with XWayland
+    if (access("/sys/module/nvidia_drm", F_OK) && access("/proc/driver/nvidia/version", F_OK)) return;   // no NVIDIA
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+    rt_log("gfx: NVIDIA's driver on a Wayland desktop: the window opens through XWayland (issue #26: under native Wayland "
+           "the driver refused a pool import and the game rendered broken); SDL_VIDEO_DRIVER=wayland or "
+           "MP4_NVIDIA_WAYLAND=1 keeps Wayland");
+#endif
+}
+
 static void window_main(void *arg) {
     (void)arg;
+    video_driver_choose();
     // The gamepad keeps working while another window has the focus (a test run in the background, a second monitor),
     // as it did before SDL had a window; Steam Input on the Deck reaches the game either way.
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
@@ -1109,6 +1137,10 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         if (!create_swapchain()) goto out;
         r = vkAcquireNextImageKHR(c->device, g_sc, 1000000000ull, g_acquire[slot], VK_NULL_HANDLE, &idx);
     }
+    __atomic_store_n(&g_acq_r, r, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_acq_idx, idx, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_acq_ns, plat_now_ns(), __ATOMIC_RELAXED);
+    __atomic_store_n(&g_acq_n, g_acq_n + 1, __ATOMIC_RELAXED);
     vk_device_fault_report(r);
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) goto out;     // lost, not ready: skip the frame
     if (r == VK_SUBOPTIMAL_KHR) plat_atomic_xchg(&g_dirty, 1);
@@ -1257,6 +1289,8 @@ picture_done:;
     vk_queue_lock();
     r = vkQueueSubmit2(c->gfx_queue, 1, &si, g_fence[slot]);
     vk_queue_unlock();
+    __atomic_store_n(&g_sub_ns, plat_now_ns(), __ATOMIC_RELAXED);
+    __atomic_store_n(&g_sub_n, g_sub_n + 1, __ATOMIC_RELAXED);
     if (r == VK_SUCCESS) {
         g_flip_on = 1;
         g_flip_idx = idx;
@@ -1392,4 +1426,28 @@ void gfx_window_start(void) {
     }
     pthread_mutex_unlock(&g_start_lock);
     vsync_ensure();
+}
+
+// Country-Box: the freeze watchdog (vk_sync_stall_report) asks for the present path's state when the GPU stopped finishing
+// submissions: is the blit of the last frame done (its slot's fence), what the last acquire returned and how long ago it and
+// the last blit submit were. No lock is taken (the present thread may be the one that is stuck); the values are racy reads.
+void gfx_window_stall_report(void) {
+    VkCtx *c = vk_ctx();
+    if (!c || !c->device) return;
+    char st[FRAMES + 1];
+    for (unsigned i = 0; i < FRAMES; i++) {
+        VkResult fr = g_fence[i] ? vkGetFenceStatus(c->device, g_fence[i]) : VK_ERROR_UNKNOWN;
+        st[i] = fr == VK_SUCCESS ? 'S' : fr == VK_NOT_READY ? 'P' : 'E';
+    }
+    st[FRAMES] = 0;
+    uint64_t now = plat_now_ns();
+    uint64_t sub_n = __atomic_load_n(&g_sub_n, __ATOMIC_RELAXED), sub_ns = __atomic_load_n(&g_sub_ns, __ATOMIC_RELAXED);
+    uint64_t acq_n = __atomic_load_n(&g_acq_n, __ATOMIC_RELAXED), acq_ns = __atomic_load_n(&g_acq_ns, __ATOMIC_RELAXED);
+    int acq_r = (int)__atomic_load_n(&g_acq_r, __ATOMIC_RELAXED);
+    uint32_t acq_idx = __atomic_load_n(&g_acq_idx, __ATOMIC_RELAXED);
+    rt_log("gfx: stall: blits submitted %llu (last %llu ms ago), acquires %llu (last: result %d, image %u, %llu ms ago), "
+           "present frame %u, slot fences %s (S signalled, P pending), flip pending %d (image %u)",
+           (unsigned long long)sub_n, (unsigned long long)(sub_ns ? (now - sub_ns) / 1000000 : 0),
+           (unsigned long long)acq_n, acq_r, acq_idx, (unsigned long long)(acq_ns ? (now - acq_ns) / 1000000 : 0),
+           g_frame, st, g_flip_on, g_flip_idx);
 }

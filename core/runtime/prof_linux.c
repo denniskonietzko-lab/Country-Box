@@ -21,6 +21,8 @@
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
+#include <execinfo.h>
+#include <fcntl.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
@@ -28,6 +30,7 @@
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
@@ -313,8 +316,10 @@ void perf_gpu_busy(uint64_t ns) { __atomic_fetch_add(&gpu_busy_total, (int64_t)n
 
 uint64_t perf_gpu_busy_total(void) { return (uint64_t)__atomic_load_n(&gpu_busy_total, __ATOMIC_RELAXED); }
 
+
 void prof_start(void) {
     flight_init();
+    freeze_watch_start();
     atexit(perf_summary_flush);   // boot.c's _exit path goes through prof_write instead
     perf_base = (rt_trace & RT_TRACE_PERF) || flight_on;
     perf_on = perf_base || overlay == 2;
@@ -687,3 +692,190 @@ void perf_present(uint64_t frame) {
 }
 
 #endif
+
+// ---- Country-Box: the Linux part of the freeze watchdog (freeze_watch.c has the thread, the knobs and the GPU report): for every
+// thread of the process its name, state, kernel wait channel and system call. A thread asleep in a futex shows the address and
+// the word: for the runtime's own locks (platform/linux.c: 0 free, 1 locked, 2 locked with waiters) and condition variables
+// (sequence, waiter count) the address is a variable of the exe, printed as module+offset (nm <exe> names it). Locks here keep no
+// owner, so CB_WATCHDOG=2 also signals every thread (SIGRTMIN+5) for a call chain (glibc backtrace); that is off by default
+// because the handler can itself block if the interrupted thread holds the unwinder's lock, and the /proc part is read-only.
+// Only /proc is read: no thread is stopped or changed.
+#define WD_SIG (SIGRTMIN + 5)
+#define WD_MAXT 256
+#define WD_DEPTH 24
+typedef struct { volatile uint32_t tid; volatile int n, done; void *pc[WD_DEPTH]; } WdSlot;
+static WdSlot wd_slot[WD_MAXT];
+
+static void wd_handler(int sig, siginfo_t *si, void *uc) {
+    (void)sig; (void)si; (void)uc;
+    int saved = errno;
+    uint32_t tid = (uint32_t)syscall(SYS_gettid);
+    for (int i = 0; i < WD_MAXT; i++)
+        if (wd_slot[i].tid == tid) {
+            wd_slot[i].n = backtrace(wd_slot[i].pc, WD_DEPTH);
+            __atomic_store_n(&wd_slot[i].done, 1, __ATOMIC_RELEASE);
+            break;
+        }
+    errno = saved;
+}
+
+static int wd_read(const char *path, char *buf, size_t n) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t r = read(fd, buf, n - 1);
+    close(fd);
+    buf[r > 0 ? r : 0] = 0;
+    return r > 0 ? (int)r : 0;
+}
+
+// The game has hundreds of mappings (thread stacks, guest memory, the driver's); /proc/self/maps lists them by address, so a table that
+// is too small loses the highest ones first: libc, the Vulkan loader and the driver, the addresses a dump is read for.
+#define WD_MAXMAPS 4096
+typedef struct { uintptr_t lo, hi, off; char path[160]; } WdMap;
+static WdMap wd_maps[WD_MAXMAPS];
+static int wd_nmaps, wd_maps_cut;
+
+static void wd_load_maps(void) {
+    wd_nmaps = wd_maps_cut = 0;
+    FILE *f = fopen("/proc/self/maps", "r");
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        if (wd_nmaps >= WD_MAXMAPS) {
+            wd_maps_cut = 1;
+            break;
+        }
+        unsigned long lo, hi, off;
+        char perm[8], dev[16], path[300] = "";
+        unsigned long inode;
+        if (sscanf(line, "%lx-%lx %7s %lx %15s %lu %299[^\n]", &lo, &hi, perm, &off, dev, &inode, path) < 6) continue;
+        WdMap *m = &wd_maps[wd_nmaps++];
+        m->lo = lo, m->hi = hi, m->off = off;
+        const char *b = strrchr(path, '/');
+        snprintf(m->path, sizeof m->path, "%s", *path ? (b ? b + 1 : path) : "");
+    }
+    fclose(f);
+}
+
+static void wd_where(uintptr_t a, char *out, size_t n) {
+    for (int i = 0; i < wd_nmaps; i++)
+        if (a >= wd_maps[i].lo && a < wd_maps[i].hi) {
+            if (wd_maps[i].path[0]) snprintf(out, n, "%s+0x%lx", wd_maps[i].path, (unsigned long)(a - wd_maps[i].lo + wd_maps[i].off));
+            else snprintf(out, n, "anon:%lx", (unsigned long)a);
+            return;
+        }
+    snprintf(out, n, "?%lx", (unsigned long)a);
+}
+
+typedef struct {
+    uint32_t tid;
+    char comm[32], state, wchan[48], where[96], pcw[96];
+    long nr;
+    unsigned long a[6], pc;
+    uint32_t w[2];
+    int have_w;
+} WdThread;
+
+void freeze_watch_threads(int bt) {
+    uint32_t self = (uint32_t)syscall(SYS_gettid);
+    wd_load_maps();
+    if (wd_maps_cut) rt_log("wd: the memory map has more than %d entries: the highest addresses below are not resolved", WD_MAXMAPS);
+    static WdThread th[WD_MAXT];
+    int n = 0;
+    DIR *d = opendir("/proc/self/task");
+    if (!d) return;
+    struct dirent *e;
+    while (n < WD_MAXT && (e = readdir(d))) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        WdThread *t = &th[n];
+        memset(t, 0, sizeof *t);
+        t->tid = (uint32_t)atoi(e->d_name);
+        char path[96], buf[1024];
+        snprintf(path, sizeof path, "/proc/self/task/%u/comm", t->tid);
+        if (wd_read(path, buf, sizeof buf)) { buf[strcspn(buf, "\n")] = 0; snprintf(t->comm, sizeof t->comm, "%s", buf); }
+        snprintf(path, sizeof path, "/proc/self/task/%u/stat", t->tid);
+        if (wd_read(path, buf, sizeof buf)) {
+            char *p = strrchr(buf, ')');
+            if (p && p[1] == ' ') t->state = p[2];
+        }
+        snprintf(path, sizeof path, "/proc/self/task/%u/wchan", t->tid);
+        if (wd_read(path, buf, sizeof buf)) snprintf(t->wchan, sizeof t->wchan, "%s", buf);
+        snprintf(path, sizeof path, "/proc/self/task/%u/syscall", t->tid);
+        t->nr = -2;
+        if (wd_read(path, buf, sizeof buf)) {
+            unsigned long sp = 0;
+            if (sscanf(buf, "%ld %lx %lx %lx %lx %lx %lx %lx %lx", &t->nr, &t->a[0], &t->a[1], &t->a[2], &t->a[3], &t->a[4],
+                       &t->a[5], &sp, &t->pc) < 9) {
+                if (t->nr == -1) sscanf(buf, "%ld %lx %lx", &t->nr, &sp, &t->pc);
+                else if (!strncmp(buf, "running", 7)) t->nr = -3;
+            }
+        }
+        if (t->pc) wd_where(t->pc, t->pcw, sizeof t->pcw);
+        if (t->nr == SYS_futex) {   // the address and the first two words of it: lock word / condition sequence + waiters
+            struct iovec lv = {t->w, sizeof t->w}, rv = {(void *)t->a[0], sizeof t->w};
+            t->have_w = process_vm_readv(getpid(), &lv, 1, &rv, 1, 0) == (ssize_t)sizeof t->w;
+            wd_where(t->a[0], t->where, sizeof t->where);
+        }
+        n++;
+    }
+    closedir(d);
+    for (int i = 0; i < n; i++) {
+        WdThread *t = &th[i];
+        if (t->tid == self) continue;
+        char what[256];
+        if (t->nr == -3) snprintf(what, sizeof what, "running");
+        else if (t->nr == -2) snprintf(what, sizeof what, "syscall unreadable");
+        else if (t->nr == -1) snprintf(what, sizeof what, "no syscall (user code)");
+        else if (t->nr == SYS_futex)
+            snprintf(what, sizeof what, "futex op %lu on %s word %u/%u (%s)", t->a[1] & 127ul, t->where, t->have_w ? t->w[0] : 0,
+                     t->have_w ? t->w[1] : 0, (t->a[1] & 127ul) == 0 || (t->a[1] & 127ul) == 9 ? "wait" : "other");
+        else snprintf(what, sizeof what, "syscall %ld (%lx %lx %lx)", t->nr, t->a[0], t->a[1], t->a[2]);
+        rt_log("wd: tid %u %-15s %c wchan=%s %s pc=%s", t->tid, t->comm, t->state ? t->state : '?', t->wchan, what, t->pcw);
+    }
+    if (!bt) return;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = wd_handler;
+    sa.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(WD_SIG, &sa, NULL) != 0) return;
+    int ns = 0;
+    for (int i = 0; i < n && ns < WD_MAXT; i++) {
+        if (th[i].tid == self) continue;
+        wd_slot[ns].n = wd_slot[ns].done = 0;
+        wd_slot[ns].tid = th[i].tid;
+        syscall(SYS_tgkill, getpid(), th[i].tid, WD_SIG);
+        ns++;
+    }
+    for (int w = 0; w < 150; w++) {   // up to 1.5 s for the handlers; a thread that never answers is listed as such
+        int all = 1;
+        for (int i = 0; i < ns; i++) if (!__atomic_load_n(&wd_slot[i].done, __ATOMIC_ACQUIRE)) all = 0;
+        if (all) break;
+        struct timespec ts = {0, 10000000};
+        nanosleep(&ts, NULL);
+    }
+    for (int i = 0; i < ns; i++) {
+        const char *name = "?";
+        for (int j = 0; j < n; j++) if (th[j].tid == wd_slot[i].tid) name = th[j].comm;
+        if (!__atomic_load_n(&wd_slot[i].done, __ATOMIC_ACQUIRE)) {
+            rt_log("wd: bt tid %u %s: no answer (the signal handler did not run)", wd_slot[i].tid, name);
+            continue;
+        }
+        char line[900];
+        int o = snprintf(line, sizeof line, "wd: bt tid %u %s:", wd_slot[i].tid, name);
+        for (int k = 0; k < wd_slot[i].n; k++) {
+            char w[96];
+            wd_where((uintptr_t)wd_slot[i].pc[k], w, sizeof w);
+            if (o + (int)strlen(w) + 2 >= (int)sizeof line) { rt_log("%s", line); o = snprintf(line, sizeof line, "wd: bt cont:"); }
+            o += snprintf(line + o, sizeof line - (size_t)o, " %s", w);
+        }
+        rt_log("%s", line);
+    }
+}
+
+void freeze_watch_thread_init(int bt) {
+    if (bt) {   // the first backtrace() loads libgcc and may allocate: do it here, not in a handler
+        void *tmp[4];
+        backtrace(tmp, 4);
+    }
+}

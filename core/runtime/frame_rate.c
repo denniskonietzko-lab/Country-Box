@@ -35,6 +35,7 @@ static uint64_t last_ns;
 static double samples[STEP_SAMPLES];
 static unsigned sample_count, sample_next;
 static _Atomic uint64_t first_present_ns, last_present_ns;
+static int dkctf120;
 
 // +0 the step the frame update reads; +8 and +12 the frame-time pair (recomp/patches-v131072.txt: the game's
 // {1/60, 1/30} at main+0x13bf400, picked by its frame-rate mode), both the step; +16 half the step, the tolerance of
@@ -51,9 +52,15 @@ static void step_store(float seconds) {
 }
 
 void frame_step_init(void) {
+    dkctf120 = rt_patch_enabled(rt_patch_set("dkctf120"));
+    if (dkctf120) {
+        gfx_vsync_set_hz(120);
+        rt_log("frame rate: Tropical Freeze experimental fixed 1/120 s steps");
+        return;
+    }
     int realtime = rt_patch_set("realtime");
     if (realtime < 0) {
-        rt_log("frame rate: no patch table, the game's fixed 1/60 s steps");
+        rt_log("frame rate: the game's fixed 1/60 s steps");
         return;
     }
     if (rt_patch_enabled(realtime)) {
@@ -72,6 +79,10 @@ static int limit_hz = -1;   // 0: display; -1 before the first read
 static unsigned limit_seen;
 
 static void limit_live(void) {
+    if (dkctf120) {
+        limit_hz = 120;
+        return;
+    }
     unsigned v = cfg_version();
     if (limit_hz >= 0 && v == limit_seen) return;
     limit_seen = v;
@@ -102,7 +113,7 @@ uint64_t frame_step_cap_ns(void) {
 // The frame rate the limit gives, for the performance overlay; 60 without the real-time step, 0 before a frame read it.
 double frame_step_limit_hz(void) {
     if (limit_hz < 0) return 0;
-    if (!step_word) return 60;
+    if (!step_word) return dkctf120 ? 120 : 60;
     double r = limit_hz ? limit_hz : gfx_window_refresh_hz();
     return r < LIMIT_MIN_HZ ? 60 : r > LIMIT_MAX_HZ ? LIMIT_MAX_HZ : r;
 }

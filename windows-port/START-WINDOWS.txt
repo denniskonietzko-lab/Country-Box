@@ -1,6 +1,8 @@
-COUNTRY-BOX 1.0.9 — UNOFFICIAL WINDOWS x64 PREVIEW
+COUNTRY-BOX 1.0.10 — UNOFFICIAL WINDOWS x64 PREVIEW
 
-1. Extract the whole ZIP to a new writable folder on Windows 10/11 x64.
+1. Extract the whole ZIP to a new writable parent folder on Windows 10/11
+   x64. Keep it separate from your earlier Country-Box-data, so your old
+   installation, saves, and generated DLLs remain untouched.
 2. Double-click 1-Setup-Windows.cmd. Internet is required once. Setup fetches
    roughly 255 MB directly from the component publishers and checks SHA-256
    before extracting. It does not require admin privileges or system-wide
@@ -9,13 +11,41 @@ COUNTRY-BOX 1.0.9 — UNOFFICIAL WINDOWS x64 PREVIEW
    OpenH264 Video Codec provided by Cisco Systems, Inc.
 4. Open country-box-launcher.exe. Choose a game, select Add your copy, then
    select the folder containing exefs and romfs from your own extracted
-   Switch 1.0.0 copy. Use Prepare, then Play. No games are included or uploaded.
+   Switch 1.0.0 copy (Tropical Freeze 1.0.2 is an experimental option from
+   upstream). Use Prepare, then Play. The first Prepare after the update may
+   take several minutes. No games are included or uploaded.
 
 Your prepared builds and saves are kept locally in Country-Box-data next to
-this Country-Box folder. Leave an older install and its data intact when
-trying this preview. The ZIP is not signed and is not an official release.
-Returns HD and Tropical Freeze ran on one Windows PC with the earlier test
-package; that does not guarantee every machine, controller or save workflow.
+this Country-Box folder. The ZIP is unsigned and is not an official release.
+
+UPDATING A PORTABLE WINDOWS 1.0.9 INSTALLATION
+
+1. Extract this ZIP in a separate parent folder and run 1-Setup-Windows.cmd.
+2. Close all Country-Box games and launchers. In the new ZIP folder, run
+   3-Update-From-1.0.9.cmd and select the OLD folder that contains
+   country-box-launcher.exe. Read the confirmation before continuing.
+3. Use your old shortcut (the program path stays the same). Check the game
+   copy again, then select Prepare before Play. If OpenH264 was not carried
+   over, use 2-Codec-von-Cisco.cmd in the updated program folder before Prepare.
+
+The updater keeps both old folders in Country-Box-1.0.9-backup-* next to
+the installation. RESTORE.txt there explains how to go back. The update
+copies the game paths, profiles (saves) and per-game mp4.ini settings; it
+does not reuse generated builds, shaders or old runtime DLLs. A matching
+Cisco OpenH264 DLL can be carried over. The updater does not merge any
+saves you already made in a separate 1.0.10 install. It accepts Preview 1
+and Test 1 with the default portable layout on a fixed local NTFS drive
+and game copies outside both folders. Linked folders (including Windows
+junctions) and custom paths are not supported. Use a separate installation
+instead if your original installation does not meet these requirements.
+
+If the updater says the update or rollback could not finish or could not be
+verified, do not start the launcher. Follow RESTORE.txt in the named backup
+folder before retrying.
+
+Returns HD and Tropical Freeze ran on one Windows PC with the earlier 1.0.9
+test package. The standalone 1.0.10 preview was tried on one Windows PC;
+this updater is separate from that gameplay test.
 
 Source, build guide and support status:
 https://github.com/denniskonietzko-lab/Country-Box

@@ -93,6 +93,7 @@ void vk_crumbs_release(void);
 // Records crumb kind with number n (a timeline value, a batch number; the low 28 bits are kept) into cb. Only the
 // thread that records cb may call it: never into a replay part while the recorder thread owns it (vk_rec.h).
 void vk_crumb(VkCommandBuffer cb, int kind, uint64_t n);
+void vk_crumbs_peek(void);           // the two codes as they are now, from host memory only (no queue call): the freeze watchdog
 void vk_crumbs_report(void);         // logs the two codes and what they name
 void vk_exec_fault_ops(void);        // vk_exec.c: the last submissions' ops decoded next to the log
 

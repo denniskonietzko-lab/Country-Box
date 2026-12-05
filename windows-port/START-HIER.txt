@@ -1,9 +1,11 @@
-COUNTRY-BOX 1.0.9 – WINDOWS-x64-TESTVERSION (inoffiziell)
+COUNTRY-BOX 1.0.10 – WINDOWS-x64-TESTVERSION (inoffiziell)
 
-Praxistest: Returns HD und Tropical Freeze liefen auf einem Windows-PC.
+Praxistest: Returns HD und Tropical Freeze liefen mit der älteren Version
+1.0.9 auf einem Windows-PC. Ein Spieltest dieser Version steht noch aus.
 Das lokal erzeugte Paket enthält kein Spiel. Eine eigene extrahierte Kopie
 in Switch-Version 1.0.0 mit den Ordnern exefs und romfs wird beim Prepare
-auf diesem PC verarbeitet. Es wird nichts hochgeladen.
+auf diesem PC verarbeitet. Für Tropical Freeze gibt es zusätzlich die
+experimentelle Option 1.0.2. Es wird nichts hochgeladen.
 
 1. Die ganze ZIP in einen beschreibbaren Ordner entpacken, z. B. C:\Spiele\CB-Test.
    Nicht direkt aus der ZIP starten. Mehrere GB Platz für den lokalen Build
@@ -30,6 +32,6 @@ Python-Bibliotheken geladen, lokaler Windows-Build aus eigens erzeugten
 Testdaten bis zum Aufruf der Shader-Vorbereitung. Die Praxismeldung von
 einem Windows-PC ersetzt keine vollständige Spiel-, Leistungs- oder Hardwareprüfung.
 
-Basis: https://github.com/zWalt01/Country-Box/releases/tag/v1.0.9
-Windows-Änderungen: https://github.com/zWalt01/Country-Box/pull/24
+Basis: https://github.com/zWalt01/Country-Box/releases/tag/v1.0.10
+Windows-Änderungen: https://github.com/zWalt01/Country-Box/pull/39
 Lizenzen liegen in Lizenzen/ bzw. bei den jeweiligen Werkzeugen.

@@ -30,18 +30,19 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "dktf_offsets.h"
 #include "host.h"
 
-#define OFF_SCREEN_W 0x1f62cull          // COsContext::GetScreenWidth()
-#define OFF_SCREEN_H 0x1f634ull          // COsContext::GetScreenHeight()
-#define OFF_HH_FULL_W 0x1f63cull         // COsContext::GetHandheldFullWidth()
-#define OFF_HH_FULL_H 0x1f644ull
-#define OFF_HH_CONTENT_W 0x1f64cull      // COsContext::GetHandheldContentWidth()
-#define OFF_HH_CONTENT_H 0x1f654ull
-#define OFF_BUILD_PERSPECTIVE 0x85788ull // SProjectionState::BuildPerspective(CAbsAngle const&, float, float, float)
-#define OFF_GET_ASPECT 0x2c9bdcull       // CDisplayManager::GetAspectRatio() const
-#define RET_UPDATE_CAMERA 0x2c9900ull    // return addresses of the main view's two BuildPerspective calls
-#define RET_VISIBILITY 0x2c9f04ull
+#define OFF_SCREEN_W (dktf_off()->screen_w)          // COsContext::GetScreenWidth()
+#define OFF_SCREEN_H (dktf_off()->screen_h)          // COsContext::GetScreenHeight()
+#define OFF_HH_FULL_W (dktf_off()->hh_full_w)         // COsContext::GetHandheldFullWidth()
+#define OFF_HH_FULL_H (dktf_off()->hh_full_h)
+#define OFF_HH_CONTENT_W (dktf_off()->hh_content_w)      // COsContext::GetHandheldContentWidth()
+#define OFF_HH_CONTENT_H (dktf_off()->hh_content_h)
+#define OFF_BUILD_PERSPECTIVE (dktf_off()->build_perspective) // SProjectionState::BuildPerspective(CAbsAngle const&, float, float, float)
+#define OFF_GET_ASPECT (dktf_off()->get_aspect)       // CDisplayManager::GetAspectRatio() const
+#define RET_UPDATE_CAMERA (dktf_off()->ret_update_camera)    // return addresses of the main view's two BuildPerspective calls
+#define RET_VISIBILITY (dktf_off()->ret_visibility)
 
 #define GAME_ASPECT (16.0f / 9.0f)
 #define NATIVE_ASPECT (16.0f / 10.0f)

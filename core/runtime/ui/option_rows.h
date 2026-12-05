@@ -1,9 +1,10 @@
 // From fe3h-pc-recomp runtime/ui/option_rows.h @ 47ef99126793dbd13e4a475feb910a13ef6639b8 (MIT, Copyright (c) 2026 Jeff Aigner), copied with fe3h renamed to mp4 only.
 // From totk-pc-recomp runtime/ui/option_rows.h @ c944f9f94520874f2a669add30dd08d29ee9f7b5 (MIT, Copyright (c) 2026 Valiantsin Dzerakh), copied with totk renamed to fe3h only.
 // Settings pages in two panes (ui/option_rows.cpp): option rows on the left, the selected (controller) or hovered (mouse)
-// row's description on the right. Each row shows a setting of the cfg table (cfg.h) and changes it through cfg_set: A or
-// a click steps it (toggle, next value), left and right step it. A row marks the default value, says "after restart" when
-// the setting is read at start, and is greyed out with a note when an environment variable fixes it.
+// row's description on the right. Each row shows a setting of the cfg table (cfg.h) and changes it through cfg_set.
+// A or Enter steps a choice forward. A click on a stepper's option box steps that half (left back, right on); a click
+// on a toggle or a button still uses the whole row. Left and right step it. A row marks the default value, says
+// "after restart" when the setting is read at start, and is greyed out with a note when an environment variable fixes it.
 //
 //   opt_begin("##screen", scale);
 //   opt_toggle("MP4_FULLSCREEN", UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC);

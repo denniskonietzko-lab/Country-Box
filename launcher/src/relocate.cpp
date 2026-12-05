@@ -105,21 +105,34 @@ static void decide_base() {
         return;
     }
     std::error_code ec;
-    fs::path dir = p, parent = dir.parent_path();
+    fs::path dir = p;
     std::string why;
+#ifdef _WIN32
+    // _waccess checks attributes, not the effective Windows ACL. Probe the actual data folder.
+    if (!fs::is_directory(dir, ec)) fs::create_directory(dir, ec);
+    if (ec || !fs::is_directory(dir, ec)) why = "the data folder can't be created";
+    else {
+        fs::path probe = dir / (L".write-check-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+                                std::to_wstring(GetTickCount64()));
+        HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                               FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        if (h == INVALID_HANDLE_VALUE) why = "the data folder can't be written";
+        else {
+            CloseHandle(h);
+            // File and subfolder creation are separate Windows permissions.
+            probe += L"-dir";
+            if (!CreateDirectoryW(probe.c_str(), nullptr)) why = "subfolders can't be created";
+            else if (!RemoveDirectoryW(probe.c_str())) why = "the test folder can't be cleaned up";
+        }
+    }
+#else
+    fs::path parent = dir.parent_path();
     if (fs::is_directory(dir, ec)) {
-#ifdef _WIN32
-        if (_waccess(dir.c_str(), W_OK) != 0) why = "it can't be written";
-#else
         if (access(dir.c_str(), W_OK) != 0) why = "it can't be written";
-#endif
     } else if (!fs::is_directory(parent, ec)) why = "its folder is not there";
-#ifdef _WIN32
-    else if (_waccess(parent.c_str(), W_OK) != 0) why = "that folder can't be written";
-#else
     else if (access(parent.c_str(), W_OK) != 0) why = "that folder can't be written";
-#endif
     else runs_programs(parent, why);
+#endif
     if (why.empty()) {
         g_base = p;
         return;

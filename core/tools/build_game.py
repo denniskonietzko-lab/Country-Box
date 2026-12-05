@@ -108,6 +108,14 @@ DEPS = None            # the deps directory of an llvm-mingw build
 # Display version of each build version name (the update's version number, as the folder is named).
 DEFAULT_VERSION = 'v131072'
 DISPLAY_VERSIONS = {'v0': '1.0.0', 'v131072': '1.1.0'}
+# Country-Box: the same update number is a different version in another game (Returns HD v131072 is 1.1.0, Tropical
+# Freeze v131072 is 1.0.2), so a game's own table wins. DISPLAY_VERSIONS stays the default for every other game.
+GAME_VERSIONS = {'dkctf': {'v131072': '1.0.2'}}
+
+
+def display_version(version, game=None):
+    """The display version ('1.0.2') of a version key for a game, None when the key is unknown."""
+    return GAME_VERSIONS.get(game, {}).get(version) or DISPLAY_VERSIONS.get(version)
 
 GiB = 1 << 30
 # Peak commit of one compile, TotK 1.2.1 at -O1 (2026-10-20): 120-180 MiB per ~3 MiB chunk, 568 MiB for main_table.c
@@ -203,7 +211,7 @@ def runtime_object(out, src):
     return out / 'obj' / 'runtime' / rel.with_suffix('.o')
 
 
-def module_glue(layout, linked, hashes, paths, version):
+def module_glue(layout, linked, hashes, paths, version, game=None):
     """C for build/<version>/modules.c: the layout table, the linked modules' function tables (dispatch.h), the
     expected ExeFS hashes, the game version and the default game paths (host.h)."""
     out = [f'// Module glue written by tools/build_game.py; do not edit. {GENERATED_MARKER}',
@@ -229,7 +237,8 @@ def module_glue(layout, linked, hashes, paths, version):
     out += ['};', f'const int rt_exefs_sha256_count = {len(hashes)};', '']
     for name in ('exefs', 'romfs', 'profile'):
         out.append(f'const char rt_default_{name}[] = {c_string(paths[name].as_posix())};')
-    number = int(DISPLAY_VERSIONS[version].replace('.', '')) if version in DISPLAY_VERSIONS else 0   # 1.1.1 -> 111
+    shown = display_version(version, game)
+    number = int(shown.replace('.', '')) if shown else 0   # 1.1.1 -> 111, 1.0.2 -> 102
     out += [f'const int rt_game_version = {number};', f'const char rt_port_version[] = {c_string(port_version())};', '']
     return '\n'.join(out)
 

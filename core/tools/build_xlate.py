@@ -126,8 +126,9 @@ def identity() -> str:
 
 def write_identity(exe: Path) -> None:
     ident = identity()
-    exe.with_name(exe.name + ".id").write_text(ident + "\n", encoding="ascii")
-    print(f"translator identity {ident[:16]} -> {exe.name}.id")
+    sidecar = exe.with_name("mp4_xlate.id")
+    sidecar.write_text(ident + "\n", encoding="ascii")
+    print(f"translator identity {ident[:16]} -> {sidecar.name}")
 
 
 def main() -> None:

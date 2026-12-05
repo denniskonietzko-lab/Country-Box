@@ -126,7 +126,7 @@ def ninja_text(gen, out, mods, gen_opt='-O1', win_tools=None):
         cxx_flags_str = " ".join(CXX_FLAGS + ['-D_WIN32_WINNT=0x0A00'] + rt_inc)
         win_libs = ['-Wl,--stack,16777216', '-lsynchronization', '-lpsapi', '-lbcrypt', '-luser32', '-lgdi32', '-ldwmapi', '-lwinmm',
                     '-lvulkan-1', '-lSDL3', '-lopus', '-l:libvpx.a', '-l:libz.a',
-                    '-static-libstdc++', '-l:libwinpthread.a']
+                    '-l:libc++.a', '-l:libc++abi.a', '-l:libunwind.a', '-l:libwinpthread.a']
         if deps.is_dir() and (deps / 'lib').is_dir():
             win_libs = ['-L' + a(deps / 'lib')] + win_libs
         libs_str = " ".join(win_libs)
@@ -194,6 +194,15 @@ def ninja_text(gen, out, mods, gen_opt='-O1', win_tools=None):
     return '\n'.join(lines), exe
 
 
+def sync_windows_dlls(deps_bin, out):
+    for dll in deps_bin.glob('*.dll'):
+        if dll.name.lower() == 'vulkan-1.dll':  # use the driver-installed loader in fresh builds
+            continue
+        dst = out / dll.name
+        if not dst.is_file() or dst.stat().st_size != dll.stat().st_size or dst.read_bytes() != dll.read_bytes():
+            shutil.copy2(dll, dst)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--gen', type=Path, required=True)
@@ -201,9 +210,10 @@ def main():
     ap.add_argument('--romfs', type=Path, required=True)
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--profile', type=Path, help='default profile (saves) directory (default <out>/profile)')
-    ap.add_argument('--version', default='v0', help=f'game version key (one of {sorted(bg.DISPLAY_VERSIONS)})')
+    ap.add_argument('--version', default='v0', help=f'game version key (one of {sorted(set(bg.DISPLAY_VERSIONS) | {k for g in bg.GAME_VERSIONS.values() for k in g})})')
     ap.add_argument('--jobs', type=int)
     ap.add_argument('--win-toolchain', type=Path, help='Windows bundle directory containing llvm/ and deps-mingw/')
+    ap.add_argument('--win-compiler', type=Path, help='Windows compiler directory if separate from the bundle')
     ap.add_argument('--gen-opt', default='-O1', choices=('-O1', '-O2', '-O3', '-Os'),
                     help='optimization level of the lifted code (default -O1; the runtime is always -O2)')
     ap.add_argument('--fonts', type=Path, help='the open fonts (tools/fetch_fonts.py output) to place in <out>/fonts '
@@ -219,7 +229,7 @@ def main():
         pass
     is_win = sys.platform == 'win32' or os.name == 'nt'
     win_tools = (a.win_toolchain or ROOT.parent / 'toolchain').resolve()
-    tc_bin = win_tools / 'llvm' / 'bin'
+    tc_bin = (a.win_compiler.resolve() if a.win_compiler else win_tools / 'llvm') / 'bin'
     deps_bin = win_tools / 'deps-mingw' / 'bin'
     if is_win:
         path_parts = []
@@ -241,7 +251,7 @@ def main():
     paths = {'exefs': a.exefs.resolve(), 'romfs': a.romfs.resolve(), 'profile': (a.profile or out / 'profile').resolve()}
     out.mkdir(parents=True, exist_ok=True)
     bg.write_if_changed(out / 'modules.c', bg.module_glue(layout, names, exefs_hashes(paths['exefs'], names), paths,
-                                                          a.version))
+                                                          a.version, a.game))
     if (paths['romfs'] / 'index.json').is_file():
         count, size, dt = bg.romfs_index.write(paths['romfs'], out)
     elif paths['romfs'].is_dir():   # the extracted tree: runtime/romfs.c opens each file (ROMFS_DIRECTORY)
@@ -256,20 +266,13 @@ def main():
     if r.returncode:
         sys.exit(r.returncode)
     # On Windows, copy dependencies DLLs next to the binary
-    if is_win and deps_bin.is_dir():
-        for dll in deps_bin.glob('*.dll'):
-            if dll.name.lower() == 'vulkan-1.dll':  # use the Vulkan loader installed by the graphics driver
-                continue
-            dst = out / dll.name
-            if not dst.exists() or dst.stat().st_size != dll.stat().st_size:
-                shutil.copy2(dll, dst)
     if is_win:
-        for h264_path in (deps_bin / 'openh264.dll', ROOT.parent / 'build' / 'launcher' / 'openh264.dll'):
-            if h264_path.is_file():
-                dst = out / 'openh264.dll'
-                if not dst.exists() or dst.stat().st_size != h264_path.stat().st_size:
-                    shutil.copy2(h264_path, dst)
-                break
+        sync_windows_dlls(deps_bin, out)
+        h264_path = ROOT.parent / 'build' / 'launcher' / 'openh264.dll'
+        if not (deps_bin / 'openh264.dll').is_file() and h264_path.is_file():
+            dst = out / 'openh264.dll'
+            if not dst.is_file() or dst.stat().st_size != h264_path.stat().st_size or dst.read_bytes() != h264_path.read_bytes():
+                shutil.copy2(h264_path, dst)
     # The shader translator next to the binary (runtime/gfx_shader.c looks there first): tools/build_xlate.py's output.
     xlate = ROOT / 'build' / 'xlate' / ('mp4_xlate.exe' if is_win else 'mp4_xlate')
     if not xlate.is_file() and is_win:

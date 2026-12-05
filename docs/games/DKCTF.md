@@ -9,7 +9,7 @@ Measurement was done with one-off scripts that decompress the NSO in memory and 
 | Item | Value | Source |
 |---|---|---|
 | Title ID | `0100C1F0051B6000` | measured: dump status notes |
-| Version | v0 base game | measured: dump status notes |
+| Version | v0 base game (1.0.0); v131072 (1.0.2, experimental): only `exefs/main` and `exefs/main.npdm` differ | measured: dump status notes; 1.0.2 diff in `runtime/dktf_offsets.h` |
 | Engine | **Retro Studios' own engine**: a `GameFramework` module and a `full_rs12` build pipeline | measured: build paths embedded in `main` |
 | Lineage | Same `GameFramework` as *Metroid Prime 4: Beyond* (`RS15`) and the *Prime Remastered* line; `RFRM` container in both | measured here + `docs/plan.md` of jaigner-hub/metroid-prime-4-recomp @ `6c9c590` |
 | SDK | **NintendoSDK 4.4.0** (2018), much older than MP4 (19.3) and Returns HD (18.3.2) | measured: SDK release string in `sdk` |
@@ -130,6 +130,20 @@ Samples (1 kHz, including when the thread waits): C library 83 % (66 % waiting o
 ### 1-1 with `CB_SKIP_MOVIES` (2026-11-12, *measured*, headless 1920x1080)
 
 The first cutscene (149 s) is skipped to 0.0 s; "measuring" starts 19.0 s after the warp; the airplane intro with the Y/X prompt is visible. 5 900 frames: 16.67 ms mean, p99 21.24, 3 frames > 33.4 ms; CPU 9.67 ms per frame (game thread 4.29).
+
+## Experimental native 120 fps (Tropical Freeze 1.0.0)
+
+Prepare the game with this version, then launch with `CB_DKCTF_120=1 %command%` in Steam, or set
+`CB_DKCTF_120=1` when running the game binary directly. Restart without the variable for stock 60 fps.
+The generator checks the retail main SHA-256. The runtime switches two lifted instruction sites, the in-memory
+signed frame-step pair and the host vsync clock together. The original game files and saves use the same layout.
+This is a fixed 120 Hz simulation. Sustained missed frames can slow play; a display that supports 120 Hz is needed to see all frames.
+
+In a 1080p RX 7900 XT test of the same timing changes, a 6.5-second interval in 1-1 advanced the level
+clock by 6.5 seconds over 780 guest presents. The whole 74.1-second sample averaged 113.4 fps (8.32 ms median).
+In 1-2, three stationary jumps with 250 ms of input peaked 2.58% lower than stock, with about the same
+airtime. Moving platforms and crouch collisions still need testing. Timing sites credited to
+[theboy181's Tropical Freeze 1.0.0 patch](https://github.com/theboy181/switch-ptchtxt-mods).
 
 ## Still to measure
 

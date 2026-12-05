@@ -89,6 +89,9 @@ private:
 
     std::string home_, game_, copy_, manifest_id_, version_key_, build_dir_, gen_dir_, payload_, log_, toolchain_;
     std::string toolkit_, toolkit_link_, saved_path_, saved_python_;
+#ifdef _WIN32
+    std::string win_tools_;    // dependency root, which can differ from the selected compiler's parent
+#endif
     bool toolkit_used_ = false, had_python_ = false;
     Mode mode_;
     double stage_elapsed_base_ = 0;

@@ -62,6 +62,10 @@ typedef struct { uint64_t program_id; int version; uint64_t nvn_ret; InitCount i
 static const GameBoot games[] = {
     {0x01009D901BC56000ull, 100, 0xf0a1e8ull, {{"main", 310}, {"subsdk0", 45}, {"sdk", 94}}, {55, 15}, 0, 0},    // Returns HD 1.0.0
     {0x0100C1F0051B6000ull, 100, 0x4eb10ull, {{"main", 217}, {"subsdk0", 45}, {"sdk", 105}}, {53, 105}, 1, 1},    // Tropical Freeze 1.0.0
+    // Tropical Freeze 1.0.2 (update v131072; only main and main.npdm differ from 1.0.0): the first nvnBootstrapLoader call and
+    // main's init_array size are the same as in 1.0.0 (measured on both mains: the bl at main+0x4eb0c reaches the PLT stub
+    // of nvnBootstrapLoader, DT_INIT_ARRAYSZ / 8 = 217); subsdk0, sdk and the NVN version are the 1.0.0 files', not re-measured.
+    {0x0100C1F0051B6000ull, 102, 0x4eb10ull, {{"main", 217}, {"subsdk0", 45}, {"sdk", 105}}, {53, 105}, 1, 1},
 };
 
 static volatile int32_t inits_done, checkpoint_seen;
@@ -577,8 +581,8 @@ void rt_boot(void) {
     shader_prep_boot();   // Country-Box: the blocking "Preparing shaders" screen when the caches are not ready (shader_prep.c)
     // Shaders and pipelines recorded in earlier runs are made ready while the modules load; the guest waits for them.
     PlatThread *warm = plat_thread_new(prewarm_main, NULL, "prewarm");
-    ldr_load(rt_config()->exefs);
     rt_patches_init();
+    ldr_load(rt_config()->exefs);
     frame_step_init();
     res_init();
     rt_breaks_resolve();   // Country-Box: MP4_BREAK_AT addresses into FN_ENTER's filter

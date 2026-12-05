@@ -24,6 +24,7 @@ if a.online_preview:
     required = {
         'country-box-launcher.exe', '1-Setup-Windows.cmd', '2-Codec-von-Cisco.cmd', 'Codec-von-Cisco.py',
         'START-WINDOWS.txt', 'setup-windows.py', 'windows-dependencies.json', 'portable.flag',
+        '3-Update-From-1.0.9.cmd', 'upgrade-windows.py',
         'prep/core/tools/build_linux.py', 'prep/build/xlate/mp4_xlate.exe', 'prep/build/xlate/mp4_xlate.id',
         'Notices/README.md', 'Notices/Country-Box-MIT.txt', 'Notices/LLVM-LICENSE.txt',
     }

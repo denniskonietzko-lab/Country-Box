@@ -530,7 +530,20 @@ void ldr_load(const char *exefs_dir) {
         mods[i].pub.ctor_flag = decode_ctor_flag(&mods[i]);
     }
     verify_identity();
-    for (int i = 0; i < nmods; i++) seal(&mods[i]);
+    for (int i = 0; i < nmods; i++) {
+        Mod *m = &mods[i];
+        if (!strcmp(m->pub.name, "main") && rt_patch_enabled(rt_patch_set("dkctf120"))) {
+            const uint32_t off = 0x15602fc;
+            if (off < m->seg_off[1] || (uint64_t)off + 8 > (uint64_t)m->seg_off[1] + m->seg_size[1])
+                rt_fatal("dkctf120: frame-step pair outside rodata");
+            float *steps = (float *)(uintptr_t)(m->pub.base + off);
+            if (steps[0] != 1.0f / 60 || steps[1] != -1.0f / 60)
+                rt_fatal("dkctf120: unexpected frame-step pair");
+            steps[0] = 1.0f / 120;
+            steps[1] = -1.0f / 120;
+        }
+        seal(m);
+    }
     for (int i = 0; i < nmods; i++) {
         const Mod *m = &mods[i];
         rt_log("loaded %-8s at %#llx size %#llx: %llu relocations, %u imports", m->pub.name,

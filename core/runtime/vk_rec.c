@@ -89,6 +89,17 @@ static void ev_wait(long ms) {
 
 static void exec_packet(uint32_t op, void *p);
 
+// Everything the recorder thread has stored through the driver (into the command buffer) must be visible to the GPU before the
+// submitting thread, told by `tail` that the work is done, ends and submits that buffer. The release store on `tail` orders the
+// stores for other CPU threads only: stores that bypass the cache (write-combined or non-temporal, which a driver may use for command
+// memory) are not ordered by it, and the thread that submits has no way to flush another thread's write-combining buffers. On an
+// RTX 3070 Ti (NVIDIA 620.73, Linux) without this fence the GPU lost the channel (Xid 32, "invalid or corrupted push buffer
+// stream") in most sessions: the end of a command buffer written by this thread was not what the GPU read.
+static inline void rec_publish(uint64_t t) {
+    _mm_mfence();
+    __atomic_store_n(&tail, t, __ATOMIC_RELEASE);
+}
+
 static void rec_main(void *arg) {
     (void)arg;
     uint64_t t = 0;
@@ -109,9 +120,9 @@ static void rec_main(void *arg) {
             uint32_t op = (uint32_t)(w & 0xffff), n = (uint32_t)(w >> 32);
             if (op != R_PAD) exec_packet(op, &ring[t % RING_WORDS + 1]);
             t += n;
-            if ((k & 63) == 63) __atomic_store_n(&tail, t, __ATOMIC_RELEASE);
+            if ((k & 63) == 63) rec_publish(t);
         }
-        __atomic_store_n(&tail, t, __ATOMIC_RELEASE);
+        rec_publish(t);
     }
 }
 

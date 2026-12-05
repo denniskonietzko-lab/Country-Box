@@ -36,8 +36,12 @@ struct Manifest {
                                // another manifest is checked again
 };
 
-// The embedded manifest of a game, NULL when unknown or unreadable.
+// The embedded manifest of a game's default version (the first one), NULL when unknown or unreadable.
 const Manifest *manifest_get(const std::string &game);
+// Every embedded manifest of a game, one per supported version, the default first (Tropical Freeze: 1.0.0 and 1.0.2).
+const std::vector<const Manifest *> &manifest_versions(const std::string &game);
+// The manifest of a game with this id (a saved copy_manifest), NULL when there is none (an older Country-Box's).
+const Manifest *manifest_by_id(const std::string &game, const std::string &id);
 // Every game the launcher knows, in display order.
 const std::vector<std::string> &manifest_games();
 // Parses the TOML subset make_manifest.py writes (top-level keys, [[file]] tables, strings and integers).
@@ -60,6 +64,8 @@ struct VerifyResult {
         ReadError,
         Cancelled,
     } kind = Ok;
+    const Manifest *matched = nullptr;   // the version the copy was checked against: the one whose program files it has,
+                                         // else the game's default
     std::string root;           // the folder holding exefs/ and romfs/ that was checked
     std::string note;           // how root was found when it differs from the chosen path
     std::string title_id;       // found in main.npdm

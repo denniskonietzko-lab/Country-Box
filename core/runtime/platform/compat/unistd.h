@@ -53,6 +53,12 @@
 #endif
 #endif
 
+// Current MinGW headers declare ftruncate as a real function, not a macro.
+#if !defined(ftruncate) && !defined(FTRUNCATE_DEFINED)
+static inline int ftruncate(int fd, off_t length) {
+    return _chsize(fd, (long)length);
+}
+#endif
 
 #ifndef POSIX_FADV_SEQUENTIAL
 #define POSIX_FADV_SEQUENTIAL 0

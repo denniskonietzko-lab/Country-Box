@@ -775,7 +775,12 @@ NVN_API(nvnWindowFinalize) { window_track(arg_p(c, 0), 0); }
 NVN_API(nvnWindowSetPresentInterval) {
     win_t *o = WN(c);
     int v = (int)arg_x(c, 1);
-    if (o->interval != v) NVN_LOG("present interval %d -> %d", o->interval, v);
+    if (o->interval != v) {
+        if (rt_patch_enabled(rt_patch_set("dkctf120")))
+            rt_log("dkctf120: guest present interval %d -> %d", o->interval, v);
+        else
+            NVN_LOG("present interval %d -> %d", o->interval, v);
+    }
     o->interval = v;
 }
 // void nvnWindowSetCrop(NVNwindow *w, int x, int y, int w, int h)

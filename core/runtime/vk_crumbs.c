@@ -123,6 +123,17 @@ static void describe(uint32_t code, char *o, size_t size) {
     else snprintf(o, size, "unknown code %#x", code);
 }
 
+// Country-Box (freeze watchdog): the same two words, read from host memory and nothing else. vk_crumbs_report also asks the
+// queue for its checkpoints, which a queue that no longer finishes work may not answer.
+void vk_crumbs_peek(void) {
+    if (!words) { rt_log("vk: crumbs now: unavailable"); return; }
+    uint32_t w0 = words[0], w1 = words[1];
+    char reached[256], finished[256];
+    describe(w0, reached, sizeof reached);
+    describe(w1, finished, sizeof finished);
+    rt_log("vk: crumbs now: the GPU last reached %s; everything before %s had finished", reached, finished);
+}
+
 void vk_crumbs_report(void) {
     checkpoints_report();
     if (!words) return;

@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include "input_map.h"
 #include "host.h"
+#include "dktf_offsets.h"
 #include "level_run.h"
 #include "ov.h"
 
@@ -329,6 +330,7 @@ static int tf_movie_skip_hook(Cpu *c, void *arg) {
     return 0;
 }
 
+#ifdef _WIN32
 // CStreamedGameFile (main+0x62de24 constructor): Retro's GameFramework constructor enqueues an asynchronous file read
 // request (main+0x28828) BEFORE allocating its chunk vector (this+0x80) at main+0x62e0ac. On fast PC RomFS mapping,
 // the asynchronous file I/O thread runs the completion callback CStreamedGameFile::StaticInit (main+0x62e470)
@@ -381,6 +383,7 @@ static int tf_streamed_file_fini_hook(Cpu *c, void *arg) {
     }
     return 0;
 }
+#endif
 
 // CB_TF_BOT (below dktf_tools_init)
 static int tf_bot_on;
@@ -395,7 +398,7 @@ static uint64_t tf_main;
 static int tf_superguide_hook(Cpu *c, void *arg) {
     (void)c, (void)arg;
     // The function reads the flag through its GOT slot (main+0x1a23708), so the byte written is the one it points to.
-    uint64_t flag = *(const uint64_t *)(uintptr_t)(tf_main + 0x1a23708);
+    uint64_t flag = *(const uint64_t *)(uintptr_t)(tf_main + dktf_off()->superguide_got);
     if (flag) *(volatile uint8_t *)(uintptr_t)flag = 1;
     static int said;
     if (!said++)
@@ -408,20 +411,25 @@ static int tf_superguide_hook(Cpu *c, void *arg) {
 
 void dktf_tools_init(void) {
     tf_t0 = plat_now_ns();
-    // Every hook below is at a Tropical Freeze 1.0.0 address: another game (Returns HD shares CB_LAUNCH_MODE and
-    // CB_SKIP_MOVIES) gets none of them.
-    if (rt_program_id() != TF_PROGRAM_ID || rt_game_version != 100) return;
+    // Every hook below is at a Tropical Freeze address of dktf_offsets.h (1.0.0 or 1.0.2): another game (Returns HD
+    // shares CB_LAUNCH_MODE and CB_SKIP_MOVIES), or a Tropical Freeze build without a table, gets none of them.
+    if (rt_program_id() != TF_PROGRAM_ID || !dktf_off_or_null()) return;
     for (int k = 0; k < ldr_count(); k++)   // the PC settings in the game's Options screen (dktf_options.c)
         if (!strcmp(ldr_module(k)->name, "main")) dktf_options_init(ldr_module(k)->base);
     for (int k = 0; k < ldr_count(); k++)   // MP4_ASPECT=native: the panel's shape (dktf_aspect.c)
         if (!strcmp(ldr_module(k)->name, "main")) dktf_aspect_init(ldr_module(k)->base);
-    for (int k = 0; k < ldr_count(); k++)
-        if (!strcmp(ldr_module(k)->name, "main")) {
-            uint64_t m = ldr_module(k)->base;
-            rt_entry_hook_set(m + 0x62e470, tf_streamed_file_init_hook, NULL);
-            rt_entry_hook_set(m + 0x62dad4, tf_streamed_file_fill_chunk_hook, NULL);
-            rt_entry_hook_set(m + 0x62e4c8, tf_streamed_file_fini_hook, NULL);
-        }
+#ifdef _WIN32
+    // These three streaming callbacks have verified offsets only for Tropical Freeze 1.0.0.
+    if (rt_game_version == 100) {
+        for (int k = 0; k < ldr_count(); k++)
+            if (!strcmp(ldr_module(k)->name, "main")) {
+                uint64_t m = ldr_module(k)->base;
+                rt_entry_hook_set(m + 0x62e470, tf_streamed_file_init_hook, NULL);
+                rt_entry_hook_set(m + 0x62dad4, tf_streamed_file_fill_chunk_hook, NULL);
+                rt_entry_hook_set(m + 0x62e4c8, tf_streamed_file_fini_hook, NULL);
+            }
+    }
+#endif
     // CB_LAUNCH_MODE=superguide (as for Returns HD): RProductionFlags::gAutoSuperGuide (main+0x5e505dc) set, so
     // NGameModeSetup::setup_primary_gamemode (main+0x1e6d48) builds CSuperGuideGameMode for a level that has a recording
     // (Super Kong plays it) and falls back to the normal mode otherwise.
@@ -431,25 +439,25 @@ void dktf_tools_init(void) {
         for (int k = 0; k < ldr_count(); k++)
             if (!strcmp(ldr_module(k)->name, "main")) {
                 tf_main = ldr_module(k)->base;
-                rt_entry_hook_set(tf_main + 0x1e6d48, tf_superguide_hook, NULL);
+                rt_entry_hook_set(tf_main + dktf_off()->setup_primary_gamemode, tf_superguide_hook, NULL);
             }
         rt_log("tfwarp: CB_LAUNCH_MODE=superguide armed (gAutoSuperGuide set at each game-mode setup)");
     }
     const char *sk = getenv("CB_SKIP_MOVIES");
     if (sk && !strcmp(sk, "1"))
         for (int k = 0; k < ldr_count(); k++)
-            if (!strcmp(ldr_module(k)->name, "main")) rt_entry_hook_set(ldr_module(k)->base + 0x5e86fc, tf_movie_skip_hook, NULL);
+            if (!strcmp(ldr_module(k)->name, "main")) rt_entry_hook_set(ldr_module(k)->base + dktf_off()->movie_continue, tf_movie_skip_hook, NULL);
     const char *bt = getenv("CB_TF_BOT"), *inv = getenv("CB_TF_INVINCIBLE");
     tf_bot_on = bt && !strcmp(bt, "1");
     if (tf_bot_on || (inv && !strcmp(inv, "1")))
         for (int k = 0; k < ldr_count(); k++)
             if (!strcmp(ldr_module(k)->name, "main")) {
                 uint64_t m = ldr_module(k)->base;
-                rt_entry_hook_set(m + 0x2055e0, tf_invulnerable_hook, NULL);
-                rt_entry_hook_set(m + 0x1fa714, tf_no_damage_hook, NULL);
-                rt_entry_hook_set(m + 0x1fe3e8, tf_no_damage_hook, NULL);
+                rt_entry_hook_set(m + dktf_off()->is_invulnerable, tf_invulnerable_hook, NULL);
+                rt_entry_hook_set(m + dktf_off()->remove_hp, tf_no_damage_hook, NULL);
+                rt_entry_hook_set(m + dktf_off()->apply_kill, tf_no_damage_hook, NULL);
                 if (tf_bot_on) {
-                    rt_entry_hook_set(m + 0x1f88a8, tf_prethink_hook, NULL);
+                    rt_entry_hook_set(m + dktf_off()->prethink, tf_prethink_hook, NULL);
                     g_input_bot = tf_bot_input;
                 }
             }
@@ -459,9 +467,9 @@ void dktf_tools_init(void) {
         tf_warp = wp;
         for (int k = 0; k < ldr_count(); k++)
             if (!strcmp(ldr_module(k)->name, "main")) {
-                rt_entry_hook_set(ldr_module(k)->base + 0x280d40, tf_universe_hook, NULL);
-                rt_entry_hook_set(ldr_module(k)->base + 0x335f4c, tf_desired_world_hook, NULL);
-                rt_entry_hook_set(ldr_module(k)->base + 0x33d66c, tf_clear_hook, NULL);
+                rt_entry_hook_set(ldr_module(k)->base + dktf_off()->universe_info, tf_universe_hook, NULL);
+                rt_entry_hook_set(ldr_module(k)->base + dktf_off()->desired_world, tf_desired_world_hook, NULL);
+                rt_entry_hook_set(ldr_module(k)->base + dktf_off()->eol_results, tf_clear_hook, NULL);
             }
         rt_log("tfwarp: CB_TF_WARP=%s armed", wp);
     }
@@ -470,23 +478,23 @@ void dktf_tools_init(void) {
         tf_msg_from = atof(ml);
         if (getenv("CB_TF_VTABLES")) tf_vt_load(getenv("CB_TF_VTABLES"));
         for (int k = 0; k < ldr_count(); k++)
-            if (!strcmp(ldr_module(k)->name, "main")) rt_entry_hook_set(ldr_module(k)->base + 0x2cfcd4, tf_msg_probe, NULL);
+            if (!strcmp(ldr_module(k)->name, "main")) rt_entry_hook_set(ldr_module(k)->base + dktf_off()->script_msg, tf_msg_probe, NULL);
     }
     const char *tp = getenv("CB_TF_TIMERPROBE");
     if (tp && *tp) {
         tf_timer_from = atof(tp);
         for (int k = 0; k < ldr_count(); k++)
             if (!strcmp(ldr_module(k)->name, "main")) {
-                rt_entry_hook_set(ldr_module(k)->base + 0x463474, tf_timer_probe, NULL);
-                rt_entry_hook_set(ldr_module(k)->base + 0x464628, tf_timer_probe, (void *)1);
+                rt_entry_hook_set(ldr_module(k)->base + dktf_off()->timer_think, tf_timer_probe, NULL);
+                rt_entry_hook_set(ldr_module(k)->base + dktf_off()->timer_seq_think, tf_timer_probe, (void *)1);
             }
     }
     const char *cp = getenv("CB_TF_CAMPROBE");
     if (cp && !strcmp(cp, "1"))
         for (int k = 0; k < ldr_count(); k++)
             if (!strcmp(ldr_module(k)->name, "main")) {
-                rt_entry_hook_set(ldr_module(k)->base + 0x323bf8, tf_cam_probe, NULL);
-                rt_entry_hook_set(ldr_module(k)->base + 0x5c32fc, tf_anim_cam_probe, NULL);
+                rt_entry_hook_set(ldr_module(k)->base + dktf_off()->cine_cam, tf_cam_probe, NULL);
+                rt_entry_hook_set(ldr_module(k)->base + dktf_off()->anim_cam, tf_anim_cam_probe, NULL);
             }
     const char *e = getenv("CB_TF_TRACE");
     if (!e || !*e) return;

@@ -4,6 +4,7 @@
 # and every file's relative path, size and SHA-256. No game data.
 #
 #   python3 launcher/make_manifest.py --game dkcrhd --copy /path/to/extracted   (the folder holding exefs/ and romfs/)
+#   python3 launcher/make_manifest.py --game dkctf --version 1.0.2 --copy /path/to/extracted   (a game's other version)
 import argparse
 import datetime
 import hashlib
@@ -18,6 +19,11 @@ GAMES = {
     # id: (name, title id, display version, build_linux.py version key)
     'dkcrhd': ('Donkey Kong Country Returns HD', '01009D901BC56000', '1.0.0', 'v0'),
     'dkctf': ('Donkey Kong Country: Tropical Freeze', '0100C1F0051B6000', '1.0.0', 'v0'),
+}
+# A game's other supported versions: (game, display version) -> (build_linux.py version key, manifest file, what it is).
+# The default version of a game (GAMES above) is games/<game>/manifest.toml.
+VERSIONS = {
+    ('dkctf', '1.0.2'): ('v131072', 'manifest-1.0.2.toml', 'the base game with update v131072 applied'),
 }
 
 
@@ -57,9 +63,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--game', required=True, choices=sorted(GAMES))
     ap.add_argument('--copy', type=Path, required=True)
+    ap.add_argument('--version', help='the game\'s display version when it is not the default one of GAMES (VERSIONS)')
     ap.add_argument('--jobs', type=int, default=4)
     a = ap.parse_args()
     name, tid, version, key = GAMES[a.game]
+    what, fname = 'base game, no update', 'manifest.toml'
+    if a.version and a.version != version:
+        if (a.game, a.version) not in VERSIONS:
+            sys.exit(f'{a.game}: no version {a.version} (known: {version}, ' +
+                     ', '.join(v for g, v in VERSIONS if g == a.game) + ')')
+        key, fname, what = VERSIONS[(a.game, a.version)]
+        version = a.version
     copy = a.copy.resolve()
     if not (copy / 'exefs').is_dir() or not (copy / 'romfs').is_dir():
         sys.exit(f'{copy}: needs exefs/ and romfs/')
@@ -70,11 +84,11 @@ def main():
                    if p.is_file())
     with ThreadPoolExecutor(a.jobs) as ex:
         hashes = list(ex.map(lambda r: sha256(copy / r), files))
-    out = ROOT / 'games' / a.game / 'manifest.toml'
+    out = ROOT / 'games' / a.game / fname
     out.parent.mkdir(parents=True, exist_ok=True)
     total = sum((copy / r).stat().st_size for r in files)
     lines = [
-        f'# Country-Box: manifest of {name} {version} (base game, no update), for the launcher\'s copy check.',
+        f'# Country-Box: manifest of {name} {version} ({what}), for the launcher\'s copy check.',
         f'# Hashes and sizes only, measured from a retail dump on {datetime.date.today()} by launcher/make_manifest.py.',
         'format = 1',
         f'game = "{a.game}"',

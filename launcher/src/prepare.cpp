@@ -256,6 +256,9 @@ PrepareJob::PrepareJob(std::string home, const Game &g, Mode mode)
     : home_(std::move(home)), game_(g.id), copy_(g.copy),
       manifest_id_(g.manifest ? g.manifest->id : ""), version_key_(g.manifest ? g.manifest->version_key : ""),
       mode_(mode) {
+    std::error_code path_ec;
+    std::string absolute_home = fs::absolute(fs::path(home_), path_ec).string();
+    if (!path_ec && !absolute_home.empty()) home_ = absolute_home;
     build_dir_ = home_ + "/games/" + game_;
     gen_dir_ = home_ + "/gen/" + game_;
 #ifdef _WIN32
@@ -272,6 +275,20 @@ PrepareJob::PrepareJob(std::string home, const Game &g, Mode mode)
         std::error_code ec;
         if (fs::is_regular_file(payload_ + "/toolchain/llvm/bin/clang.exe", ec)) {
             toolkit_ = payload_ + "/toolchain/llvm";
+        }
+    }
+    if (!toolkit_.empty()) {
+        std::error_code ec;
+        if (fs::path absolute = fs::absolute(toolkit_, ec); !ec) toolkit_ = absolute.string();
+        fs::path sibling = fs::path(toolkit_).parent_path();
+        win_tools_ = sibling.string();
+        // A standalone CB_TOOLKIT compiler may use dependencies that ship with the launcher or payload.
+        for (const fs::path &root : {sibling, fs::path(payload_) / "toolchain",
+                                     fs::path(exe).parent_path() / "toolchain"}) {
+            if (fs::is_directory(root / "deps-mingw/include", ec) && fs::is_directory(root / "deps-mingw/lib", ec)) {
+                win_tools_ = root.string();
+                break;
+            }
         }
     }
 #endif
@@ -867,7 +884,9 @@ bool PrepareJob::do_compile(const std::string &python) {
                                      "--game",   game_};
     if (!version_key_.empty()) argv.push_back("--version"), argv.push_back(version_key_);
 #ifdef _WIN32
-    if (toolkit_used_) argv.push_back("--win-toolchain"), argv.push_back(fs::path(toolkit_link_).parent_path().string());
+    if (toolkit_used_) {
+        argv.insert(argv.end(), {"--win-toolchain", win_tools_, "--win-compiler", toolkit_link_});
+    }
 #endif
     if (!child(argv, payload_ + "/core/tools", "compile")) {
         if (outcome_.kind != "cancelled") {
@@ -923,20 +942,20 @@ bool PrepareJob::place_runtime_files() {
     }
 #ifdef _WIN32
     std::string xlate = payload_ + "/build/xlate/mp4_xlate.exe";
-    if (!fs::is_regular_file(xlate, ec)) xlate = payload_ + "/toolchain/deps-mingw/bin/fe3h_xlate.exe";
     if (fs::is_regular_file(xlate, ec)) {
         fs::copy_file(xlate, build_dir_ + "/mp4_xlate.exe", fs::copy_options::overwrite_existing, ec);
     }
-    // build_linux.py also copies an explicitly installed OpenH264 from the build kit.
+    // build_linux.py copies the optional Cisco DLL from the user-installed build kit.
 #else
     std::string xlate = payload_ + "/build/xlate/mp4_xlate";
     if (fs::is_regular_file(xlate, ec)) {
         fs::copy_file(xlate, build_dir_ + "/mp4_xlate", fs::copy_options::overwrite_existing, ec);
         fs::permissions(build_dir_ + "/mp4_xlate", fs::perms::owner_exec, fs::perm_options::add, ec);
     }
-    if (fs::is_regular_file(xlate + ".id", ec))
-        fs::copy_file(xlate + ".id", build_dir_ + "/mp4_xlate.id", fs::copy_options::overwrite_existing, ec);
 #endif
+    std::string xlate_id = payload_ + "/build/xlate/mp4_xlate.id";
+    if (fs::is_regular_file(xlate_id, ec))
+        fs::copy_file(xlate_id, build_dir_ + "/mp4_xlate.id", fs::copy_options::overwrite_existing, ec);
     for (const char *name : {"shader-list.bin", "pipeline-list.bin", "shader-patches.bin"}) {
         // the shader lists of Tropical Freeze live in games/dktf (the runtime's name), its manifest in games/dkctf
         std::string from = payload_ + "/games/" + (game_ == "dkctf" ? std::string("dktf") : game_) + "/" + name;
@@ -1019,7 +1038,7 @@ bool PrepareJob::use_toolkit() {
     toolkit_link_ = toolkit_;
     const char *path = getenv("PATH");
     saved_path_ = path ? path : "";
-    fs::path tools = fs::path(toolkit_link_).parent_path();
+    fs::path tools = win_tools_;
     std::string new_path = toolkit_link_ + "/bin;" + (tools / "deps-mingw/bin").string() + ";" + saved_path_;
     _putenv_s("PATH", new_path.c_str());
     const char *py = getenv("CB_PYTHON");

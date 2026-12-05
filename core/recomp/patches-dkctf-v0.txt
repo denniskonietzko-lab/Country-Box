@@ -1,0 +1,5 @@
+# Tropical Freeze 1.0.0: theboy181's 120fps timing sites. Both instructions
+# construct the high half of the float step; the following MOVK supplies the low half.
+set dkctf120 CB_DKCTF_120 0
+site dkctf120 main 1b5774 52a79108 52a78108
+site dkctf120 main 68fd0c 52a79108 52a78108

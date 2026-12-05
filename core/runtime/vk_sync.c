@@ -215,6 +215,23 @@ static void completion_main(void *arg) {
     plat_mutex_unlock(&st_lock);
 }
 
+// Country-Box: the freeze watchdog (prof_linux.c) calls this from its own thread when no frame was presented for a while:
+// the timeline as the driver reports it now (not the completion thread's copy), the counters, and the ops of the
+// submissions the GPU has not finished, decoded into fault-ops.txt next to the log (vk_exec_fault_ops). Reads only.
+void vk_exec_stall_ops(void);   // vk_exec.c
+void gfx_window_stall_report(void);   // gfx_window.c
+void vk_sync_stall_report(void) {
+    VkCtx *c = vk_ctx();
+    uint64_t live = 0;
+    VkResult r = c && c->device && c->timeline ? vkGetSemaphoreCounterValue(c->device, c->timeline, &live) : VK_NOT_READY;
+    rt_log("vk_sync: stall: timeline now %llu (result %d), completion thread's done %llu, issued %llu, reserved %llu",
+           (unsigned long long)live, (int)r, (unsigned long long)__atomic_load_n(&done, __ATOMIC_ACQUIRE),
+           (unsigned long long)__atomic_load_n(&issued, __ATOMIC_ACQUIRE), (unsigned long long)reserved);
+    vk_crumbs_peek();
+    gfx_window_stall_report();
+    vk_exec_stall_ops();
+}
+
 void vk_sync_start(void) {
     if (__atomic_load_n(&started, __ATOMIC_ACQUIRE)) return;
     plat_mutex_lock(&start_lock);

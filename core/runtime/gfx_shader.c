@@ -332,9 +332,6 @@ static void init_paths(void) {
     if (exe_dir[0]) snprintf(beside, sizeof beside, "%s/" XLATE_BIN, exe_dir);
     if (xlate_cfg && *xlate_cfg && strlen(xlate_cfg) < sizeof xlate_exe) strcpy(xlate_exe, xlate_cfg);
     else if (exe_dir[0] && file_exists(beside)) strcpy(xlate_exe, beside);
-#ifdef _WIN32
-    else if (exe_dir[0] && (snprintf(beside, sizeof beside, "%s/fe3h_xlate.exe", exe_dir), file_exists(beside))) strcpy(xlate_exe, beside);
-#endif
     else if (root[0]) snprintf(xlate_exe, sizeof xlate_exe, "%s/build/xlate/" XLATE_BIN, root);
     if (cache_cfg && *cache_cfg && strlen(cache_cfg) < sizeof cache_dir) strcpy(cache_dir, cache_cfg);
     else if (exe_dir[0]) snprintf(cache_dir, sizeof cache_dir, "%s/shader-cache", exe_dir);

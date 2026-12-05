@@ -2,15 +2,17 @@
 
 # Country-Box
 
-**Unofficial Windows x64 test port of Country-Box 1.0.9**
+**Unofficial Windows x64 preview of Country-Box 1.0.10**
 
-[Windows ZIP / preview release](https://github.com/denniskonietzko-lab/Country-Box/releases/tag/v1.0.9-windows-preview.1) · [Windows build guide and test status](WINDOWS-BUILD.md) · [Original project](https://github.com/zWalt01/Country-Box)
+[Windows ZIP / preview release](https://github.com/denniskonietzko-lab/Country-Box/releases/tag/v1.0.10-windows-preview.1) · [Windows build guide and test status](WINDOWS-BUILD.md) · [Original project](https://github.com/zWalt01/Country-Box)
 
 </div>
 
 Both *Donkey Kong Country Returns HD* and *Donkey Kong Country: Tropical Freeze* ran on one Windows PC with the earlier test package. This is not an official Windows release or a claim of full compatibility. The Windows preview includes the launcher, not the games. Extract the release ZIP and run `1-Setup-Windows.cmd` once; it downloads the pinned tools directly from their publishers.
 
-**Language and region:** Both games ran in the Windows test using copies that include German. Nintendo also lists German on its US store pages for [Returns HD](https://www.nintendo.com/us/store/products/donkey-kong-country-returns-hd-switch/) and [Tropical Freeze](https://www.nintendo.com/us/store/products/donkey-kong-country-tropical-freeze-switch/), so German language support alone does not identify a copy as European. The launcher checks your own extracted Switch 1.0.0 copy against its supported file hashes; the original test region below is not a US-only requirement.
+**Updating from the portable Windows 1.0.9 Preview 1 or Test 1:** Extract the new ZIP to a different parent folder and run `1-Setup-Windows.cmd` there. Close all Country-Box games and launchers, then run `3-Update-From-1.0.9.cmd` in the new folder and select the old folder containing `country-box-launcher.exe`. The updater keeps a backup of both old folders and carries over supported saves and settings at the existing paths. Re-check your game copy and run **Prepare** before playing. This is a manual update for the default portable layout on a fixed local NTFS drive; for custom paths or linked folders, use a separate installation. See [the Windows instructions](windows-port/START-WINDOWS.txt) for details.
+
+**Language and region:** Both games ran in the earlier Windows test using copies that include German. Nintendo also lists German on its US store pages for [Returns HD](https://www.nintendo.com/us/store/products/donkey-kong-country-returns-hd-switch/) and [Tropical Freeze](https://www.nintendo.com/us/store/products/donkey-kong-country-tropical-freeze-switch/), so German language support alone does not identify a copy as European. The launcher checks your own extracted Switch copy against its supported file hashes; the original test region below is not a US-only requirement. The Tropical Freeze 1.0.2 option comes from upstream and remains unverified in native Windows gameplay for this preview.
 
 ---
 
@@ -42,12 +44,12 @@ Linux program on your own computer.
 
 ## Requirements
 
-**Your own copy of the game** — Nintendo Switch, no update applied, extracted into a folder with `exefs/` and `romfs/`:
+**Your own copy of the game** — Nintendo Switch, extracted into a folder with `exefs/` and `romfs/`. Version 1.0.0 with no update applied, or (Tropical Freeze only, experimental) 1.0.2, the game with its update v131072 applied:
 
 | Game | Version | Region tested upstream | Title ID |
 |---|---|---|---|
 | Donkey Kong Country Returns HD | 1.0.0 | US | `01009D901BC56000` |
-| Donkey Kong Country: Tropical Freeze | 1.0.0 | US | `0100C1F0051B6000` |
+| Donkey Kong Country: Tropical Freeze | 1.0.0; 1.0.2 (experimental) | US | `0100C1F0051B6000` |
 
 For other editions, use **Add your copy** to check whether your files match. Compatibility has not been verified for every regional edition.
 
@@ -57,6 +59,16 @@ For other editions, use **Add your copy** to check whether your files match. Com
 - **Build tools** (`clang`, `lld`, `ninja` and a few libraries) — if one is missing, the launcher tells you the exact
   command for your distribution.
 - **Steam Deck:** it runs the game, but it can't build it. Build on a Linux PC, then use **Import a build** on the Deck.
+
+For **Windows x86-64**, use the Windows package and install the build dependencies required by Prepare: Python 3.12,
+Clang, LLD, Ninja, SDL3, Opus, libvpx, zlib and Vulkan. The package includes the Windows shader translator and the
+launcher; Prepare still needs Python packages `capstone==5.0.9`, `numpy==2.5.4` and `unicorn==2.1.4`.
+
+Windows H.264 playback uses Cisco's OpenH264 binary. It is intentionally not bundled in the Country-Box ZIP: download
+`openh264-2.6.0-win64.dll` separately from [Cisco's official binary host](https://ciscobinary.openh264.org/) and place a
+copy next to each prepared game executable in `Country-Box-data/games/dkcrhd/` and `Country-Box-data/games/dkctf/`.
+Verify SHA-256:
+`2076cb5675ec6c1a4c70e7a2a322552f547b6eeed649d6dfcd9e02a543b24691`.
 
 ## Install
 

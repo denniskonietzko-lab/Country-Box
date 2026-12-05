@@ -25,6 +25,7 @@ Chunks are sized from a per-instruction estimate of the C they produce, so their
 the input; a chunk whose text did not change is not rewritten and keeps its mtime.
 """
 import argparse
+import hashlib
 import json
 import multiprocessing as mp
 import os
@@ -687,7 +688,13 @@ def main():
     t0 = time.perf_counter()
     mods = layout(args.exefs)
     write_layout(mods, args.out)
-    table = patches.load(args.patches, mods) if args.patches else patches.Table()
+    patch_file = args.patches
+    if patch_file is None and (args.exefs / 'main').is_file():
+        # Only this retail Tropical Freeze main has the four fixed-step sites.
+        main_hash = hashlib.sha256((args.exefs / 'main').read_bytes()).hexdigest()
+        if main_hash == 'f037cac91cf72439ca02e4881c50f06be30dd989c149dcd6728bbd32bd4948bf':
+            patch_file = Path(__file__).with_name('patches-dkctf-v0.txt')
+    table = patches.load(patch_file, mods) if patch_file else patches.Table()
     write_if_changed(args.out / 'patches.h', patches.header_text(table, GENERATED_MARKER))
     want = args.modules.split(',')
     unknown = set(want) - {n for n, _, _ in mods}

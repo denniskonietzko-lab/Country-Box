@@ -57,15 +57,12 @@ def main():
     out = a.out.resolve()
     xlate = a.xlate.resolve()
     if not (xlate / 'mp4_xlate').is_file() and not (xlate / 'mp4_xlate.exe').is_file():
-        for alt in (ROOT / 'build' / 'xlate', ROOT / 'toolchain' / 'deps-mingw' / 'bin'):
-            if (alt / 'mp4_xlate.exe').is_file() or (alt / 'fe3h_xlate.exe').is_file():
+        for alt in (ROOT / 'build' / 'xlate',):
+            if (alt / 'mp4_xlate.exe').is_file() or (alt / 'mp4_xlate').is_file():
                 xlate = alt
                 break
-    xlate_bin = 'mp4_xlate.exe' if (xlate / 'mp4_xlate.exe').is_file() else \
-                'fe3h_xlate.exe' if (xlate / 'fe3h_xlate.exe').is_file() else 'mp4_xlate'
-    xlate_id = xlate_bin + '.id' if (xlate / (xlate_bin + '.id')).is_file() else \
-               'mp4_xlate.id' if (xlate / 'mp4_xlate.id').is_file() else \
-               'fe3h_xlate.id' if (xlate / 'fe3h_xlate.id').is_file() else 'mp4_xlate.id'
+    xlate_bin = 'mp4_xlate.exe' if (xlate / 'mp4_xlate.exe').is_file() else 'mp4_xlate'
+    xlate_id = 'mp4_xlate.id'
     for f in (xlate / xlate_bin, xlate / xlate_id):
         if not f.is_file():
             sys.exit(f'{f} is missing (build it with core/tools/build_xlate.py)')
@@ -93,6 +90,8 @@ def main():
     h = hashlib.sha256()
     for p in sorted((out / 'core' / 'recomp').rglob('*.py')):
         h.update(p.name.encode()); h.update(p.read_bytes())
+    timing_table = out / 'core' / 'recomp' / 'patches-dkctf-v0.txt'
+    h.update(timing_table.name.encode()); h.update(timing_table.read_bytes())
     for name in TOOLS[:-1]:
         h.update(name.encode()); h.update((out / 'core' / 'tools' / name).read_bytes())
     (out / 'lifter.id').write_text(h.hexdigest() + '\n')

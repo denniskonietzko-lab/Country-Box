@@ -1,15 +1,15 @@
-# Country-Box 1.0.9 – Windows x64 test port
+# Country-Box 1.0.10 – Windows x64 preview
 
-Unofficial source branch. Base: [Country-Box v1.0.9](https://github.com/zWalt01/Country-Box/releases/tag/v1.0.9) (`2cd8ad85f59852dda6c543881f1f6dd6c0bada9c`) with Windows work by [testsenvergonha-sys in PR #24](https://github.com/zWalt01/Country-Box/pull/24) (`5c4126ed3619f92eee97545c5ed3d72af0abfc37`) and separate build, portability and packaging fixes. The original PR's release workflow and its ZIP script are intentionally omitted. Existing source and dependency licenses apply.
+Unofficial build based on [Country-Box v1.0.10](https://github.com/zWalt01/Country-Box/releases/tag/v1.0.10) (`482a1700d44dbc2bb9224ac590e2212c6604c959`), including upstream Windows work by [testsenvergonha-sys in PR #39](https://github.com/zWalt01/Country-Box/pull/39). This fork keeps local build, portability and online packaging adjustments. The upstream Windows release workflow is not part of this fork's build process. Existing source and dependency licenses apply.
 
 ## Public ZIP
 
-See [the Windows preview](https://github.com/denniskonietzko-lab/Country-Box/releases/tag/v1.0.9-windows-preview.1). It ships the launcher, Prepare source payload and shader translator with notices, but does not mirror the compiler, SDL, Python, Python wheels, VC runtime, or Cisco codec. `windows-port/windows-dependencies.json` pins the direct-download prerequisites. The instructions below describe the separate, full local test build, not the public download.
+See [the Windows preview](https://github.com/denniskonietzko-lab/Country-Box/releases/tag/v1.0.10-windows-preview.1). It ships the launcher, Prepare source payload and shader translator with notices, but does not mirror the compiler, SDL, Python, Python wheels, VC runtime, or Cisco codec. `windows-port/windows-dependencies.json` pins the direct-download prerequisites. The instructions below describe the separate, full local test build, not the public download.
 
 ## Status
 
-- The tester confirmed that **Donkey Kong Country Returns HD** and **Donkey Kong Country: Tropical Freeze** ran on their Windows PC with the portable test package. This was one PC, not a compatibility matrix or full playthrough. Performance, controller behavior and save migration were not individually verified. The local package was also exercised under Wine with synthetic compiler input (launcher, Python imports, compile/link, and empty shader workload); that does not verify real game shaders.
-- No game contents, generated game executable, logs, save data, or Windows ZIP are stored in Git. Users prepare their own extracted Switch 1.0.0 copy locally (`exefs/` and `romfs/`). See `windows-port/START-HIER.txt` for test instructions.
+- The earlier 1.0.9 test ran both games on one Windows PC. Hardware gameplay for this 1.0.10 preview is not verified. The Wine checks do not replace native Windows testing.
+- No game contents, generated game executable, logs, save data, or Windows ZIP are stored in Git. Users prepare their own extracted Switch copy locally (`exefs/` and `romfs/`). Tropical Freeze 1.0.2 is an experimental upstream option. See `windows-port/START-WINDOWS.txt` for the public ZIP instructions.
 
 ## Build on Linux, target Windows x64
 
@@ -25,7 +25,7 @@ Run from the repository root. Keep working paths without spaces for the launcher
    ```
 
 2. Stage `build/win-stage/Country-Box/` with:
-   - `build/launcher-win/country-box-launcher.exe`, `$SDL_WIN/bin/SDL3.dll`, and the four files in `windows-port/` other than `package-test.py` at the top level.
+   - `build/launcher-win/country-box-launcher.exe`, `$SDL_WIN/bin/SDL3.dll`, `START-HIER.txt`, `1-Codec-von-Cisco.cmd`, `Codec-von-Cisco.py` and `portable.flag` at the top level.
    - `toolchain/llvm/`: the Windows **x86_64 UCRT** archive of LLVM-MinGW **20251104**, not the Linux compiler. Its `bin/clang.exe` and `bin/ld.lld.exe` must exist.
    - `toolchain/deps-mingw/`: MSYS2 **UCRT64** development files (`include`, `lib`) for Vulkan headers/loader, Opus, libvpx, zlib, winpthreads and OpenH264 **headers only**. Add SDL3 headers/libraries from `$SDL_WIN`, then put `SDL3.dll`, `libopus-0.dll`, `libunwind.dll` (LLVM-MinGW's `x86_64-w64-mingw32/bin`), and Windows Ninja **1.13.1** in `toolchain/deps-mingw/bin/`. Do not stage the Vulkan loader DLL (use the target GPU driver's loader) or the Cisco codec DLL. The optional initial codec download goes directly to the user from Cisco, with a pinned digest, when the user runs the provided script.
    - `toolchain/python/`: Astral `cpython-3.12.12+20251120-x86_64-pc-windows-msvc-install_only_stripped`. Extract the Windows wheels into its `Lib/site-packages` with their `.dist-info` and licenses: `capstone==5.0.9` (`py3-none-win_amd64`), `numpy==2.5.4` (`cp312-cp312-win_amd64`), and `unicorn==2.1.4` (`cp37-abi3-win_amd64`). Verify release hashes against the original publishers before staging.

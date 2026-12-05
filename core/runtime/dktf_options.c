@@ -24,16 +24,17 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "dktf_offsets.h"
 #include "host.h"
 #include "settings.h"
 #include "ui_text.h"
 
 #define PC_OPTIONS_LABEL "PC OPTIONS"
 
-#define OFF_USER_INPUT 0x659e00ull     // CScaleformFlashMovieInstance::UserInput(IFlashInputProvider const&)
-#define OFF_GET_VARIABLE 0x8b6bc8ull   // Scaleform::GFx::Movie::GetVariable(Value*, char const*) const
-#define OFF_SET_VARIABLE 0x8b6bd8ull   // Scaleform::GFx::Movie::SetVariable(char const*, Value const&, SetVarType)
-#define OFF_INVOKE_FMT 0x8b6c38ull     // Scaleform::GFx::Movie::Invoke(char const*, Value*, char const*, ...)
+#define OFF_USER_INPUT (dktf_off()->user_input)     // CScaleformFlashMovieInstance::UserInput(IFlashInputProvider const&)
+#define OFF_GET_VARIABLE (dktf_off()->get_variable)   // Scaleform::GFx::Movie::GetVariable(Value*, char const*) const
+#define OFF_SET_VARIABLE (dktf_off()->set_variable)   // Scaleform::GFx::Movie::SetVariable(char const*, Value const&, SetVarType)
+#define OFF_INVOKE_FMT (dktf_off()->invoke_fmt)     // Scaleform::GFx::Movie::Invoke(char const*, Value*, char const*, ...)
 #define INST_MOVIE(i) LD64(LD64((i) + 8) + 0x18)   // CScaleformFlashMovieInstance -> its GFx::Movie (GetMovie)
 
 // Scaleform::GFx::Value as this build lays it out (CScaleformFlashMovieInstance::RegisterDirectAccessCallback builds

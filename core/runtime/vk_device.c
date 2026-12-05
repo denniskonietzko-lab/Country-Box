@@ -126,6 +126,7 @@ static int create_instance(void) {
                                .pApplicationInfo = &app, .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext,
                                .enabledLayerCount = validate ? 1 : 0, .ppEnabledLayerNames = layers};
     if (gpu_assisted) rt_log("vk: MP4_VK_VALIDATION=gpu: GPU-assisted validation on");
+    else if (validate) rt_log("vk: MP4_VK_VALIDATION: the Khronos validation layer is on (messages are logged as vk validation ...)");
     rdoc_init();
     VkResult r = vkCreateInstance(&ci, NULL, &g_vk.instance);
     if (r != VK_SUCCESS) { rt_log("vk: vkCreateInstance failed (%d); is a Vulkan 1.3 driver installed?", (int)r); return 0; }

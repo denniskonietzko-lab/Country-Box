@@ -964,13 +964,13 @@ static void walk(VkExec *ex, const op_hdr *h, int depth) {
 // failed.
 void vk_exec_fault_ops(void) {
     const char *log = rt_log_path();
-    if (!log || !optrace_n) return;
+    if (!log || !optrace_n) { rt_log("vk_exec: fault ops not written (%s)", !log ? "no log file path" : "the op trace is empty"); return; }
     char path[PATH_MAX];
     snprintf(path, sizeof path, "%s", log);
     char *cut = strrchr(path, '/');
     snprintf(cut ? cut + 1 : path, sizeof path - (size_t)(cut ? cut + 1 - path : 0), "fault-ops.txt");
     FILE *f = fopen(path, "w");
-    if (!f) return;
+    if (!f) { rt_log("vk_exec: fault ops not written (cannot open %s)", path); return; }
     // From the oldest submission the GPU had not finished (vk_sync_fence_done), at most 16 back, and at least the last
     // three: the GPU can run several submissions behind, and the faulting one is then older than the last three
     // (2026-11-10: the GPU last reached submission 29633 when the submit of 29639 failed).
@@ -989,6 +989,40 @@ void vk_exec_fault_ops(void) {
     fclose(f);
     rt_log("vk: %llu ops of submissions %llu..%llu written to %s", (unsigned long long)lines, (unsigned long long)from,
            (unsigned long long)newest, path);
+}
+
+// Country-Box: the freeze watchdog (vk_sync_stall_report) asks for this when the GPU stops finishing submissions. Into the
+// log itself, no file: per unfinished submission (vk_sync_fence_done+1 .. newest, at most 16) how many ops of each kind it
+// holds, then every op of the oldest unfinished one (the GPU works in order, so it is the one it stopped in or before),
+// at most 1500 lines. Reads the trace only.
+void vk_exec_stall_ops(void) {
+    if (!optrace_n) { rt_log("vk_exec: stall: the op trace is empty"); return; }
+    uint64_t newest = optrace[(optrace_n - 1) % OPTRACE_N].fence, done = vk_sync_fence_done();
+    uint64_t from = done + 1;
+    if (newest > done + 16) from = newest - 15;
+    uint64_t first = optrace_n > OPTRACE_N ? optrace_n - OPTRACE_N : 0;
+    rt_log("vk_exec: stall: the trace holds submissions up to %llu; done %llu; listing %llu..%llu", (unsigned long long)newest,
+           (unsigned long long)done, (unsigned long long)from, (unsigned long long)newest);
+    for (uint64_t f = from; f <= newest; f++) {
+        unsigned cnt[OP_COUNT_] = {0}, total = 0;
+        for (uint64_t i = first; i < optrace_n; i++) {
+            const OpTrace *t = &optrace[i % OPTRACE_N];
+            if (t->fence == (uint32_t)f && t->op < OP_COUNT_) cnt[t->op]++, total++;
+        }
+        char line[1024];
+        int o = snprintf(line, sizeof line, "vk_exec: stall: submission %llu: %u ops:", (unsigned long long)f, total);
+        for (unsigned k = 0; k < OP_COUNT_ && o < (int)sizeof line - 48; k++)
+            if (cnt[k]) o += snprintf(line + o, sizeof line - (size_t)o, " %s=%u", nvn_op_name(k), cnt[k]);
+        rt_log("%s", line);
+    }
+    unsigned lines = 0;
+    for (uint64_t i = first; i < optrace_n && lines < 1500; i++) {
+        const OpTrace *t = &optrace[i % OPTRACE_N];
+        if (t->fence != (uint32_t)from) continue;
+        rt_log("vk_exec: stall: op of %llu: %s %#llx %#llx %#llx", (unsigned long long)from, nvn_op_name(t->op),
+               (unsigned long long)t->w[0], (unsigned long long)t->w[1], (unsigned long long)t->w[2]);
+        lines++;
+    }
 }
 
 int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t fence) {

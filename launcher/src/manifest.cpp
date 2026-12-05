@@ -24,6 +24,9 @@ static const char kManifestDkcr[] = {
 static const char kManifestDkctf[] = {
 #embed "../../games/dkctf/manifest.toml"
     , 0};
+static const char kManifestDkctf102[] = {
+#embed "../../games/dkctf/manifest-1.0.2.toml"
+    , 0};
 
 const std::vector<std::string> &manifest_games() {
     static const std::vector<std::string> g = {"dkcrhd", "dkctf"};
@@ -106,19 +109,65 @@ bool manifest_parse(const std::string &text, Manifest &m, std::string *err) {
     return true;
 }
 
-const Manifest *manifest_get(const std::string &game) {
+// Every embedded manifest, grouped by game in the order embedded: the first of a game is its default version.
+static const std::map<std::string, std::vector<const Manifest *>> &registry() {
     static std::once_flag once;
-    static std::map<std::string, Manifest> all;
+    static std::vector<Manifest> all;   // not grown after the pointers below are taken
+    static std::map<std::string, std::vector<const Manifest *>> by_game;
     std::call_once(once, [] {
-        for (const char *t : {kManifestDkcr, kManifestDkctf}) {
+        all.reserve(8);
+        for (const char *t : {kManifestDkcr, kManifestDkctf, kManifestDkctf102}) {
             Manifest m;
             std::string err;
-            if (manifest_parse(t, m, &err)) all[m.game] = std::move(m);
+            if (manifest_parse(t, m, &err)) all.push_back(std::move(m));
             else fprintf(stderr, "launcher: an embedded manifest does not parse: %s\n", err.c_str());
         }
+        for (const Manifest &m : all) by_game[m.game].push_back(&m);
     });
-    auto it = all.find(game);
-    return it == all.end() ? nullptr : &it->second;
+    return by_game;
+}
+
+const std::vector<const Manifest *> &manifest_versions(const std::string &game) {
+    static const std::vector<const Manifest *> none;
+    auto it = registry().find(game);
+    return it == registry().end() ? none : it->second;
+}
+
+const Manifest *manifest_get(const std::string &game) {
+    const auto &v = manifest_versions(game);
+    return v.empty() ? nullptr : v.front();
+}
+
+const Manifest *manifest_by_id(const std::string &game, const std::string &id) {
+    for (const Manifest *m : manifest_versions(game))
+        if (m->id == id) return m;
+    return nullptr;
+}
+
+// A game with several supported versions (Tropical Freeze 1.0.0 and 1.0.2): the program files decide which one a copy
+// is. exefs/main's size, then its hash, picks the version; a copy that matches none is checked against the default
+// version, which reports what differs.
+static const Manifest *pick_version(const std::string &game, const fs::path &root) {
+    const auto &all = manifest_versions(game);
+    const Manifest *first = all.empty() ? nullptr : all.front();
+    if (all.size() < 2) return first;
+    std::error_code ec;
+    uint64_t sz = fs::file_size(root / "exefs" / "main", ec);
+    if (ec) return first;
+    char hex[65];
+    bool hashed = false;
+    for (const Manifest *c : all) {
+        const ManifestFile *f = nullptr;
+        for (const ManifestFile &x : c->files)
+            if (x.path == "exefs/main") f = &x;
+        if (!f || f->size != sz) continue;
+        if (!hashed) {
+            if (sha256_file((root / "exefs" / "main").c_str(), hex, nullptr, nullptr)) return first;
+            hashed = true;
+        }
+        if (f->matches(hex)) return c;
+    }
+    return first;
 }
 
 std::string npdm_title_id(const std::string &exefs_dir) {
@@ -202,8 +251,11 @@ static std::string plural(int n, const char *one, const char *many) {
 }
 
 static void words(const std::string &game, VerifyResult &r) {
-    const Manifest *m = manifest_get(game);
+    const Manifest *m = r.matched ? r.matched : manifest_get(game);   // the version the copy was checked as
     std::string name = m ? m->name : game, version = m ? m->version : "?";
+    std::string versions;   // every version of the game Country-Box supports: "1.0.0 or 1.0.2"
+    for (const Manifest *c : manifest_versions(game)) versions += (versions.empty() ? "" : " or ") + c->version;
+    const bool several = manifest_versions(game).size() > 1;
     const Manifest *other = r.other_game.empty() ? nullptr : manifest_get(r.other_game);
     switch (r.kind) {
     case VerifyResult::Ok:
@@ -240,9 +292,15 @@ static void words(const std::string &game, VerifyResult &r) {
         break;
     case VerifyResult::WrongVersion:
         r.headline = "This is a different version of " + name + ".";
-        r.explain = "Its program files don't match version " + version +
-                    ", the one Country-Box is made for. Usually that means an update was applied when the game was extracted.";
-        r.hint = "Extract the base game alone (version " + version + ", no update) and choose that folder.";
+        if (several) {
+            r.explain = "Its program files don't match version " + versions +
+                        ", the versions Country-Box is made for. Usually that means another update was applied when the game was extracted.";
+            r.hint = "Extract the game as version " + versions + " (the base game, or the base game with that update) and choose that folder.";
+        } else {
+            r.explain = "Its program files don't match version " + version +
+                        ", the one Country-Box is made for. Usually that means an update was applied when the game was extracted.";
+            r.hint = "Extract the base game alone (version " + version + ", no update) and choose that folder.";
+        }
         break;
     case VerifyResult::MissingFiles:
         r.headline = plural(r.missing, "file is", "files are") + " missing from your copy.";
@@ -295,6 +353,8 @@ void VerifyJob::run() {
     if (!m || !find_root(path_, r)) return finish();
     fs::path root(r.root);
     r.title_id = npdm_title_id((root / "exefs").string());
+    if (r.title_id == m->title_id) m = pick_version(game_, root);   // the version, once the title id is the game's
+    r.matched = m;
     if (r.title_id != m->title_id) {
         for (auto &g : manifest_games()) {
             const Manifest *o = manifest_get(g);

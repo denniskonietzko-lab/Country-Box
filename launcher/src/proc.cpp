@@ -189,6 +189,7 @@ int proc_poll(pid_t pid, int *status) {
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
+#include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -207,21 +208,33 @@ int proc_run(const std::vector<std::string> &argv, const std::string &cwd, const
     int fds[2];
     if (argv.empty() || pipe2(fds, O_CLOEXEC)) return -1;
     auto args = cargv(argv);
-    pid_t pid = fork();
-    if (pid < 0) {
+    // fork() copies this process, and the launcher has an SDL renderer up. On the drivers that back that
+    // renderer the copy blanks the window, so every settings change flashed the whole launcher. posix_spawn
+    // starts the child without that copy (it shares the address space only until exec).
+    std::vector<std::string> env_owned;
+    std::vector<char *> envp;
+    if (!env.empty()) {
+        for (char **e = environ; e && *e; ++e) env_owned.emplace_back(*e);
+        env_owned.insert(env_owned.end(), env.begin(), env.end());
+        for (auto &s : env_owned) envp.push_back(s.data());
+        envp.push_back(nullptr);
+    }
+    posix_spawn_file_actions_t fa;
+    if (posix_spawn_file_actions_init(&fa) != 0) {
         close(fds[0]), close(fds[1]);
         return -1;
     }
-    if (pid == 0) {
-        dup2(fds[1], 1);
-        int null = open("/dev/null", O_WRONLY);
-        if (null >= 0) dup2(null, 2);
-        if (!cwd.empty() && chdir(cwd.c_str())) _exit(127);
-        for (auto &e : env) putenv(const_cast<char *>(e.c_str()));
-        execv(args[0], args.data());
-        _exit(127);
-    }
+    posix_spawn_file_actions_adddup2(&fa, fds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    if (!cwd.empty()) posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str());
+    pid_t pid = -1;
+    int src = posix_spawn(&pid, args[0], &fa, nullptr, args.data(), env.empty() ? environ : envp.data());
+    posix_spawn_file_actions_destroy(&fa);
     close(fds[1]);
+    if (src != 0) {
+        close(fds[0]);
+        return -1;
+    }
     auto t0 = std::chrono::steady_clock::now();
     char buf[16384];
     bool timed_out = false;

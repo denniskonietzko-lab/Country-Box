@@ -194,6 +194,9 @@ static std::string marker_line(const std::string &marker, const char *name) {
 }
 
 void Library::refresh(Game &g) {
+    // A game with several supported versions: the manifest is the one the copy was last checked against.
+    if (!g.copy_manifest.empty())
+        if (const Manifest *m = manifest_by_id(g.id, g.copy_manifest)) g.manifest = m;
     if (!g.build_set) g.build_dir = home_ + "/games/" + g.id;
     g.exe.clear();
     g.build_version.clear();
@@ -265,6 +268,7 @@ void Library::refresh() {
 
 void Library::set_copy(Game &g, const VerifyResult &r) {
     g.copy = r.root;
+    if (r.matched) g.manifest = r.matched;   // the version of this copy (its version_key is what Prepare builds)
     g.copy_manifest = g.manifest ? g.manifest->id : "";
     char t[32];
     time_t now = time(nullptr);
@@ -275,6 +279,7 @@ void Library::set_copy(Game &g, const VerifyResult &r) {
 
 void Library::forget_copy(Game &g) {
     g.copy.clear(), g.copy_checked.clear(), g.copy_manifest.clear();
+    g.manifest = manifest_get(g.id);
     refresh(g);
 }
 
@@ -334,6 +339,7 @@ void Library::relocate(const std::string &home) {
     home_ = home;
     for (auto &g : games_) {   // what came from the old library.ini is read again from the moved one
         g.copy.clear(), g.copy_checked.clear(), g.copy_manifest.clear(), g.build_dir.clear();
+        g.manifest = manifest_get(g.id);
         g.build_set = false;
     }
     load();
